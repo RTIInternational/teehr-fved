@@ -12,30 +12,33 @@ export const USBR_COLORS = {
 } as const;
 
 export const FvedTheme = createTheme({
+  // Shades 0 (lightest) to 9 (darkest), stepped evenly in OKLCH lightness at each
+  // brand color's hue, so they read as one color. Brand colors stay at the shades
+  // already used: blue 8 (primary) and 9, gold 7.
   colors: {
     usbrBlue: [
-      '#d7f3fb',
-      '#a9e6f9',
-      '#7bd9f8',
-      '#5ccef6',
-      '#4ec7f6',
-      '#46c4f7',
-      '#39addc',
-      '#2a9ac5',
+      '#e9f8ff',
+      '#cbeeff',
+      '#9adfff',
+      '#72cbf1',
+      '#5bb4da',
+      '#439ec3',
+      '#2d8cb0',
+      '#177ca0',
       USBR_COLORS.lightBlue,
       USBR_COLORS.darkBlue,
     ],
     usbrGold: [
-      '#fdf6e8',
-      '#f3ebda',
-      USBR_COLORS.yellow,
-      '#f6dea5',
-      '#f1cc74',
-      '#ecbd4b',
-      '#e8ae22',
+      '#fff4e1',
+      '#fee8c2',
+      '#fdd997',
+      '#fac458',
+      '#eab446',
+      '#dca737',
+      '#cf9b25',
       USBR_COLORS.gold,
-      '#b7870b',
-      '#9f7400',
+      '#9d7201',
+      '#805c02',
     ],
   },
   primaryColor: 'usbrBlue',
