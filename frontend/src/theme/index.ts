@@ -1,5 +1,16 @@
 import { createTheme } from '@mantine/core';
 
+/**
+ * Official USBR brand colors. Use these where a literal color is required,
+ * such as MapLibre paint properties; elsewhere prefer Mantine's CSS variables.
+ */
+export const USBR_COLORS = {
+  lightBlue: '#007396',
+  darkBlue: '#003E51',
+  yellow: '#ddcba4',
+  gold: '#c69214',
+} as const;
+
 export const FvedTheme = createTheme({
   colors: {
     usbrBlue: [
@@ -11,18 +22,18 @@ export const FvedTheme = createTheme({
       '#46c4f7',
       '#39addc',
       '#2a9ac5',
-      '#007396', // Official USBR light blue
-      '#003E51', // Official USBR dark blue
+      USBR_COLORS.lightBlue,
+      USBR_COLORS.darkBlue,
     ],
     usbrGold: [
       '#fdf6e8',
       '#f3ebda',
-      '#ddcba4', // Official USBR yellow
+      USBR_COLORS.yellow,
       '#f6dea5',
       '#f1cc74',
       '#ecbd4b',
       '#e8ae22',
-      '#c69214', // Official USBR gold
+      USBR_COLORS.gold,
       '#b7870b',
       '#9f7400',
     ],
