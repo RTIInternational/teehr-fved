@@ -30,11 +30,11 @@ export const NavBar = () => {
     <>
       <AppShell.Section>
         <RouterLink to="/" className={classes.logoLink}>
-          <Center p="xs">
+          <Center p="lg">
             <Stack gap={0}>
               <Group align="center" justify="center" gap="xs" wrap="nowrap">
                 <Image src="/usbr-seal-white.png" alt="USBR Logo" w={54} />
-                <Text fz={60} fw={800} lh={1.3} className={classes.logoText}>
+                <Text fz={60} fw={800} lh={1} className={classes.logoText}>
                   FVED
                 </Text>
               </Group>
