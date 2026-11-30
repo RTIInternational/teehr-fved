@@ -14,6 +14,7 @@ import { variableAttrsQueryOptions } from '@/shared/queries/gridded/variableAttr
 import { parseUtcTime, shortestStep } from '@/shared/utils/dates';
 import { formatUnitName, formatVariableName } from '@/shared/utils/formatters';
 import { seriesColor } from '@/shared/utils/plotColors';
+import { plotConfig, plotLayout } from '@/shared/utils/plotLayout';
 
 import { ActionTypes, timeseriesDatasets, useDashboard } from '../DashboardContext';
 import GriddedTimeseriesControls from './GriddedTimeseriesControls';
@@ -147,15 +148,13 @@ const GriddedTimeseriesPanel = () => {
     void Plotly.react(
       plotRef.current,
       traces as Partial<Plotly.ScatterData>[],
-      {
-        xaxis: { title: 'Time', type: 'date' },
-        yaxis: { title: sharedUnit || 'Value' },
+      // Plotly 3 dropped string titles; they must be `{ text }`.
+      plotLayout({
+        xaxis: { title: { text: 'Time' }, type: 'date' },
+        yaxis: { title: { text: sharedUnit || 'Value' } },
         showlegend: true,
-        legend: { orientation: 'h', y: -0.2 },
-        margin: { t: 10, r: 20, b: 50, l: 60 },
-        autosize: true,
-      } as Partial<Plotly.Layout>,
-      { responsive: true, displayModeBar: false }
+      }),
+      plotConfig({ displayModeBar: false })
     );
   });
 
