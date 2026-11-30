@@ -49,15 +49,16 @@ export const NavBar = () => {
       </AppShell.Section>
       <AppShell.Section grow component={ScrollArea}>
         <div>
-          <NavLink
-            renderRoot={(props) => <RouterLink to={`/map/`} end {...props} />}
-            label="Map Views"
-            styles={{
-              label: {
-                fontWeight: 'var(--mantine-font-weight-bold)',
-              },
-            }}
-          />
+          <Text
+            component="h2"
+            fz="xs"
+            fw={700}
+            c="dimmed"
+            tt="uppercase"
+            className={classes.sectionLabel}
+          >
+            Views
+          </Text>
           {newViews.map((view) => {
             const ViewIcon = view.icon;
             return (
@@ -93,8 +94,8 @@ export const NavBar = () => {
           Developed by
         </Text> */}
         <Center>
-          <a href="https://www.rti.org/" target="_blank">
-            <Image src="/RTI_logo_rgb_sm.png" w={150} />
+          <a href="https://www.rti.org/" target="_blank" rel="noopener noreferrer">
+            <Image src="/RTI_logo_rgb_sm.png" alt="RTI International" w={150} />
           </a>
         </Center>
       </AppShell.Section>

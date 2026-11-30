@@ -19,3 +19,9 @@
 .logoText {
   transform: translateY(-5px);
 }
+
+.sectionLabel {
+  margin: 0;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-sm) var(--mantine-spacing-xs);
+  letter-spacing: 0.05em;
+}
