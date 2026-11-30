@@ -6,12 +6,17 @@ import { MapPopup, MapPopupField, MapPopupNote, MapPopupTitle, useMap } from '@/
 import { teehrMapping } from '@/shared/api/gridded/variableAttrs';
 import { useEdrPointValue, type EdrPointArgs } from '@/shared/queries/gridded/edr';
 import { useVariableAttrs } from '@/shared/queries/gridded/variableAttrs';
+import type { PointQuery } from '@/shared/types/gridded/maps';
 
 import { ActionTypes, useDashboard } from '../DashboardContext';
 import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
 import { POLYGON_FILL_LAYER_ID } from '../utils/layerOrder';
 
-type ClickedPoint = EdrPointArgs & { lngLat: [number, number] };
+type PointPopup = EdrPointArgs & {
+  lngLat: [number, number];
+  /** The dashboard query this popup belongs to; it closes once that is cleared or replaced. */
+  query: PointQuery;
+};
 
 const formatValue = (
   value: unknown,
@@ -70,7 +75,10 @@ export const PointValueQuery = () => {
   const { dataset, variable } = state.mapFilters;
   const timestep = useCurrentTimestep();
   // The popup keeps showing the dataset, variable and timestep it was opened for.
-  const [point, setPoint] = useState<ClickedPoint | null>(null);
+  const [point, setPoint] = useState<PointPopup | null>(null);
+  // Same object as dispatched, so clearing the query anywhere (the dock's close
+  // button, loading a polygon's time series) also closes the popup.
+  const isOpen = point !== null && point.query === state.clickedPoint;
 
   const onMapClick = useEffectEvent((event: MapMouseEvent) => {
     if (!map) return;
@@ -84,8 +92,9 @@ export const PointValueQuery = () => {
     if (!dataset || !variable || !timestep) return;
 
     const { lng, lat } = event.lngLat;
-    dispatch({ type: ActionTypes.SET_CLICKED_POINT, payload: { lon: lng, lat, time: timestep } });
-    setPoint({ dataset, variable, timestep, lon: lng, lat, lngLat: [lng, lat] });
+    const query: PointQuery = { lon: lng, lat, time: timestep };
+    dispatch({ type: ActionTypes.SET_CLICKED_POINT, payload: query });
+    setPoint({ dataset, variable, timestep, lon: lng, lat, lngLat: [lng, lat], query });
   });
 
   useEffect(() => {
@@ -98,7 +107,7 @@ export const PointValueQuery = () => {
   }, [map]);
 
   return (
-    point && (
+    isOpen && (
       <MapPopup lngLat={point.lngLat} closeButton onClose={() => setPoint(null)} maxWidth="280px">
         <PointValueContent point={point} />
       </MapPopup>
