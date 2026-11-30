@@ -85,7 +85,7 @@ const Home = () => {
 
       <Container size="md" py={{ base: 'lg', md: 'xl' }}>
         <Paper radius="md" p={{ base: 'lg', md: 'xl' }} className={styles.card}>
-          <Title order={3} c="usbrBlue.9" mb="sm">
+          <Title order={3} c="brand.9" mb="sm">
             The TEEHR-Cloud Framework
           </Title>
           <Text c="dimmed" mb="lg">

@@ -128,7 +128,7 @@ const GriddedPolygonPanel = () => {
             })
           }
         >
-          Load Timeseries
+          Load Time Series
         </Button>
       </Group>
     </div>

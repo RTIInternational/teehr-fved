@@ -33,7 +33,7 @@ export const AppLayout = () => {
         <Box hiddenFrom={NAV_BREAKPOINT} className={styles.mobileMenuToggle}>
           <Burger opened={opened} onClick={toggle} size="sm" aria-label="Toggle navigation" />
         </Box>
-        <AppShell.Navbar>
+        <AppShell.Navbar withBorder={false} className={styles.navbar}>
           <NavBar />
         </AppShell.Navbar>
         <AppShell.Main>

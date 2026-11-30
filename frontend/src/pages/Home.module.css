@@ -1,8 +1,8 @@
-/* Hydro topographic page: a pale water wash with faint contour lines in USBR dark blue. */
+/* Hydro topographic page: a pale brand wash with faint contour lines in the dark brand color. */
 .page {
   position: relative;
   min-height: 100vh;
-  background: #eef6f5;
+  background: var(--mantine-color-brand-0);
 }
 
 .page::before {
@@ -12,8 +12,10 @@
   z-index: 0;
   pointer-events: none;
   opacity: 0.28;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320' viewBox='0 0 320 320'%3E%3Cg fill='none' stroke='%23003E51' stroke-opacity='0.20' stroke-width='1.1'%3E%3Cpath d='M0 42c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 78c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 114c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 150c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 186c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 222c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 258c44 18 91 18 136 0s92-18 138 0'/%3E%3C/g%3E%3C/svg%3E");
-  background-size: 320px 320px;
+  /* The SVG is only a mask, so the lines take the theme's color. */
+  background-color: var(--mantine-color-brand-9);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320' viewBox='0 0 320 320'%3E%3Cg fill='none' stroke='%23000' stroke-opacity='0.20' stroke-width='1.1'%3E%3Cpath d='M0 42c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 78c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 114c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 150c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 186c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 222c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 258c44 18 91 18 136 0s92-18 138 0'/%3E%3C/g%3E%3C/svg%3E");
+  mask-size: 320px 320px;
   mix-blend-mode: multiply;
 }
 
@@ -22,11 +24,11 @@
   z-index: 1;
 }
 
-/* USBR dark blue band with a USBR gold rule beneath it. */
+/* Dark brand band with an accent rule beneath it. */
 .hero {
   padding-block: 3rem;
-  background-color: var(--mantine-color-usbrBlue-9);
-  border-bottom: 4px solid var(--mantine-color-usbrGold-7);
+  background-color: var(--mantine-color-brand-9);
+  border-bottom: 4px solid var(--mantine-color-accent-7);
   color: var(--mantine-color-white);
   text-align: center;
 }
@@ -41,7 +43,7 @@
 .heroLead {
   font-size: 1.25rem;
   font-weight: 300;
-  color: var(--mantine-color-usbrBlue-0);
+  color: var(--mantine-color-brand-0);
 }
 
 /* Frosted card over the contour background. */

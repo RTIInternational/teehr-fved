@@ -45,7 +45,7 @@ const PointValueContent = ({ point }: { point: EdrPointArgs }) => {
   }
   if (value.isError) {
     return (
-      <Text size="xs" c="red">
+      <Text size="xs" c="var(--mantine-color-error)">
         Failed to retrieve value.
       </Text>
     );
