@@ -2,7 +2,7 @@ import type { ExpressionSpecification } from 'maplibre-gl';
 
 import type { MapMetric } from '@/shared/types/maps';
 import type { LngLatTuple } from '@/shared/types/maps';
-import { USBR_COLORS } from '@/theme';
+import { BRAND_COLORS } from '@/theme';
 
 export const getMetricDisplay = (metric: keyof typeof metricDisplay) => {
   return metricDisplay[metric];
@@ -21,10 +21,10 @@ export const getMetricStops = (metric: keyof typeof metricDisplay) => {
 
 // Helper function for metric color expression
 export const getMetricColorExpression = (metric: keyof typeof metricDisplay) => {
-  if (!metric) return USBR_COLORS.lightBlue;
+  if (!metric) return BRAND_COLORS.primary;
 
   const display = getMetricDisplay(metric);
-  if (!display) return USBR_COLORS.lightBlue;
+  if (!display) return BRAND_COLORS.primary;
 
   return [
     'interpolate',

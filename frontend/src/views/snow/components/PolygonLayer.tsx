@@ -19,7 +19,7 @@ import { buildPmtilesUrl } from '@/shared/api/gridded/tiles';
 import { ensureFreshToken } from '@/shared/auth/keycloak';
 import { usePolygonLayers } from '@/shared/queries/gridded/tiles';
 import type { PolygonFeatureProps, PolygonFeatures } from '@/shared/types/gridded/tiles';
-import { USBR_COLORS } from '@/theme';
+import { BRAND_COLORS } from '@/theme';
 
 import { ActionTypes, useDashboard } from '../DashboardContext';
 import {
@@ -158,7 +158,7 @@ export const PolygonLayer = () => {
           'source-layer': sourceLayer,
           // A light tint: the gridded data underneath must stay readable. The fill
           // is still the hover and click target for the whole polygon.
-          paint: { 'fill-color': USBR_COLORS.lightBlue, 'fill-opacity': 0.25 },
+          paint: { 'fill-color': BRAND_COLORS.primary, 'fill-opacity': 0.25 },
         },
         snowBeforeId(map, POLYGON_FILL_LAYER_ID)
       );
@@ -168,7 +168,7 @@ export const PolygonLayer = () => {
           type: 'line',
           source: POLYGON_SOURCE_ID,
           'source-layer': sourceLayer,
-          paint: { 'line-color': USBR_COLORS.darkBlue, 'line-width': 1.5 },
+          paint: { 'line-color': BRAND_COLORS.primaryDark, 'line-width': 1.5 },
         },
         snowBeforeId(map, POLYGON_OUTLINE_LAYER_ID)
       );
@@ -179,7 +179,7 @@ export const PolygonLayer = () => {
           source: POLYGON_SOURCE_ID,
           'source-layer': sourceLayer,
           filter: selectedFilter(currentSelectedId()),
-          paint: { 'line-color': USBR_COLORS.gold, 'line-width': 3 },
+          paint: { 'line-color': BRAND_COLORS.accent, 'line-width': 3 },
         },
         snowBeforeId(map, POLYGON_SELECTED_LAYER_ID)
       );
