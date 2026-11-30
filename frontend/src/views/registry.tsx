@@ -69,7 +69,7 @@ export const newViews: RegisteredView[] = [
       'Interactive maps and visualizations for exploring snow conditions and related environmental datasets.',
     features: [
       'Multi-source SWE data',
-      'Interactive maps and timeseries',
+      'Interactive maps and time series',
       'Custom basin-level analysis',
     ],
     icon: IconSnowflake,

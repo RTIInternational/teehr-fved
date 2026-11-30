@@ -171,7 +171,7 @@ const GriddedTimeseriesPanel = () => {
     plotBody = (
       <Center h="100%">
         <Text size="sm" c="dimmed">
-          Click a point on the map, or load a timeseries for a selected polygon
+          Click a point on the map, or load a time series for a selected polygon
         </Text>
       </Center>
     );
@@ -180,7 +180,7 @@ const GriddedTimeseriesPanel = () => {
       <Stack h="100%" align="center" justify="center" gap="xs">
         <Loader />
         <Text size="sm" c="dimmed">
-          Loading timeseries data...
+          Loading time series data...
         </Text>
       </Stack>
     );

@@ -70,7 +70,7 @@ const TimeseriesComponent = <TControlsProps extends object>({
       <Stack h="100%" align="center" justify="center" gap="xs">
         <Loader />
         <Text size="sm" c="dimmed">
-          Loading timeseries data...
+          Loading time series data...
         </Text>
       </Stack>
     );
