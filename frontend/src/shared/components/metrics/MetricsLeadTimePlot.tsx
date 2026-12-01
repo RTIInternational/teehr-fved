@@ -3,36 +3,24 @@ import Plotly from 'plotly.js-dist-min';
 import { useEffect, useMemo, useRef } from 'react';
 
 import { usePlotResize } from '@/shared/hooks/usePlotResize';
+import { plotConfig, plotLayout } from '@/shared/utils/plotLayout';
 
 import { buildLeadTimeTraces } from './metricsTableUtils';
 import type { MetricsTableData } from './useMetricsTableData';
 
 import styles from './MetricsLeadTimePlot.module.css';
 
-const LAYOUT: Partial<Plotly.Layout> = {
-  title: { text: 'Metrics by Lead Time Bin', x: 0.5, xanchor: 'center' },
-  xaxis: {
-    title: { text: 'Lead Time (hours)', standoff: 20 },
-    type: 'linear',
-    showgrid: true,
-    gridcolor: 'rgba(0,0,0,0.1)',
-  },
-  yaxis: {
-    title: { text: 'Metric Value', standoff: 20 },
-    showgrid: true,
-    gridcolor: 'rgba(0,0,0,0.1)',
-  },
-  margin: { l: 70, r: 50, t: 70, b: 70 },
+// No title: the dock tab and view toggle already say what this is.
+const LAYOUT = plotLayout({
+  xaxis: { title: { text: 'Lead Time (hours)' }, type: 'linear' },
+  yaxis: { title: { text: 'Metric Value' } },
   showlegend: true,
-  legend: { x: 1, xanchor: 'left', y: 1 },
-  autosize: true,
-};
+});
 
-const CONFIG: Partial<Plotly.Config> = {
+const CONFIG = plotConfig({
   displayModeBar: true,
   modeBarButtonsToRemove: ['pan2d', 'lasso2d', 'select2d'],
-  responsive: true,
-};
+});
 
 type MetricsLeadTimePlotProps = {
   data: MetricsTableData;

@@ -30,7 +30,7 @@ const MetricsFilters = ({ data }: MetricsFiltersProps) => {
       <Stack gap="sm">
         {availableMetrics.length > 0 && (
           <MultiSelectDropdown
-            label="Select Metrics"
+            label="Metrics"
             data={availableMetrics}
             value={selectedMetrics}
             onChange={setSelectedMetrics}
@@ -55,12 +55,12 @@ const MetricsFilters = ({ data }: MetricsFiltersProps) => {
         </SimpleGrid>
 
         {selectionCount > 0 && (
-          <Alert color="blue" p="xs">
+          <Alert p="xs">
             <Group justify="space-between" gap="xs">
               <Text size="sm">
                 <strong>Active Filters:</strong> {selectionCount} selections
               </Text>
-              <Button size="xs" variant="light" color="red" onClick={clearFilters}>
+              <Button size="xs" variant="subtle" onClick={clearFilters}>
                 Clear All Filters
               </Button>
             </Group>

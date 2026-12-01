@@ -1,11 +1,11 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 
 import { AppLayout } from '@/app/AppLayout';
+import About from '@/pages/About';
 import AdminHome from '@/pages/admin/AdminHome';
 import AdminLayout from '@/pages/admin/AdminLayout';
 import ApiKeysAdmin from '@/pages/admin/ApiKeysAdmin';
 import KeycloakAdmin from '@/pages/admin/KeycloakAdmin';
-import Home from '@/pages/Home';
 import NotFound from '@/pages/NotFound';
 
 import { AdminRoute } from './AdminRoute';
@@ -24,7 +24,7 @@ export const AppRouter = () => (
     <Routes>
       <Route path="/" element={<AppLayout />}>
         <Route index element={<MapRoute />} />
-        <Route path="/about" element={<Home />} />
+        <Route path="/about" element={<About />} />
         <Route path="/map" element={<MapRoute />} />
         <Route path="/map/:viewId" element={<MapRoute />} />
         <Route

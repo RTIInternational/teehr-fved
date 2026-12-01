@@ -10,16 +10,23 @@ pytest.importorskip("teehr")
 pytest.importorskip("pyspark")
 from prefect import flow  # noqa: E402
 from prefect.testing.utilities import prefect_test_harness  # noqa: E402
-from teehr.fetching.nwm.grid_utils import build_weights_matrix  # noqa: E402
+from teehr_icechunk.weights import build_weights_matrix  # noqa: E402
 
-from mean_areal_values import _area_weights, _written_steps  # noqa: E402
-from pixel_coverage_weights import filter_polygons_by_coverage, resolve_grid_name  # noqa: E402
-from utils import grid_utils as gu  # noqa: E402
-from utils import time_grid as tg  # noqa: E402
-from utils.mean_areal_kernel import GridWeights  # noqa: E402
+from mean_areal_values import _window  # noqa: E402
+from teehr_icechunk.mean_areal_plan import area_weights, written_steps  # noqa: E402
+from pixel_coverage_weights import resolve_grid_name  # noqa: E402
+from teehr_icechunk.zonal import weights_for_grid  # noqa: E402
+from teehr_icechunk import grid_utils as gu  # noqa: E402
+from teehr_icechunk import time_grid as tg  # noqa: E402
+from teehr_icechunk.mean_areal_kernel import GridWeights  # noqa: E402
 from workflows.models.mean_areal_inputs import MeanArealValuesInput  # noqa: E402
 
 TIMES = pd.date_range("2000-01-01", periods=6, freq="D")
+
+
+def _written_steps(da, args):
+    """The flow's written steps for its run window."""
+    return written_steps(da, args.append_dim, *_window(args))
 
 
 def _args(**kwargs):
@@ -68,9 +75,9 @@ def _lat_lon_grid(values, crs="EPSG:4326"):
 def test_area_weights_only_scale_geographic_grids():
     weights = pd.DataFrame({"row": [0, 4], "fraction_covered": [1.0, 1.0]})
     values = np.zeros((1, 5, 3))
-    geographic = _area_weights(weights, _lat_lon_grid(values), "lat")
+    geographic = area_weights(weights, _lat_lon_grid(values), "lat")
     assert geographic.tolist() == pytest.approx(np.cos(np.deg2rad([30.0, 50.0])).tolist())
-    projected = _area_weights(weights, _lat_lon_grid(values, crs="EPSG:5070"), "lat")
+    projected = area_weights(weights, _lat_lon_grid(values, crs="EPSG:5070"), "lat")
     assert projected.tolist() == [1.0, 1.0]
 
 
@@ -93,7 +100,7 @@ def test_batches_match_direct_calculation(tmp_path, batch_means):
         "col": [1, 2, 2, 2, 6],  # pixel (0, 2) is shared
         "fraction_covered": [1.0, 1.0, 0.5, 0.25, 1.0],
     })
-    weights["weight"] = _area_weights(weights, da, "lat")
+    weights["weight"] = area_weights(weights, da, "lat")
     grid_weights = GridWeights(*build_weights_matrix(weights))
     args = _args(x_dim="lon", y_dim="lat", min_valid_coverage=0.9)
     times = da.time.to_index()
@@ -120,7 +127,7 @@ def harness():
         yield
 
 
-def test_coverage_filter_drops_polygon_mostly_outside_grid(harness):
+def test_coverage_filter_drops_polygon_mostly_outside_grid():
     grid = _lat_lon_grid(np.zeros((1, 5, 5)))[0].rename({"lon": "x", "lat": "y"})
     west, south, east, north = grid.rio.bounds()
     polygons = gpd.GeoDataFrame(
@@ -129,11 +136,8 @@ def test_coverage_filter_drops_polygon_mostly_outside_grid(harness):
         crs="EPSG:4326",
     )
 
-    @flow
-    def run():
-        return filter_polygons_by_coverage(polygons, grid, min_coverage=0.9)
-
-    assert run().id.tolist() == ["p-inside"]
+    weights = weights_for_grid(grid, polygons, x_dim="x", y_dim="y", key="id", min_coverage=0.9)
+    assert set(weights.location_id) == {"p-inside"}
 
 
 def test_grid_name_from_args_then_repo_then_configuration_name(harness):
@@ -155,9 +159,8 @@ def test_grid_name_from_args_then_repo_then_configuration_name(harness):
 
 
 def test_generated_weights_index_a_lat_lon_grid(batch_means):
-    """Weights generated on a south-to-north lat/lon grid, renamed to x/y, reproduce exactextract's mean."""
+    """Weights generated on a south-to-north grid reproduce exactextract's own mean."""
     from exactextract import exact_extract
-    from teehr.utilities.generate_weights import generate_weights_file
 
     rng = np.random.default_rng(1)
     # A projected CRS, so no latitude scaling and exactextract's plain mean is the reference
@@ -172,12 +175,8 @@ def test_generated_weights_index_a_lat_lon_grid(batch_means):
         ],
         crs="EPSG:5070",
     )
-    weights = generate_weights_file(
-        zone_polygons=zones, template_dataset=template.to_dataset(name="v"), variable_name="v",
-        output_weights_filepath=None, crs_wkt=template.rio.crs.to_wkt(), unique_zone_id="id",
-    )
-    weights = weights.rename(columns={"weight": "fraction_covered"})
-    weights["weight"] = _area_weights(weights, grid, "lat")
+    weights = weights_for_grid(template, zones, x_dim="x", y_dim="y", key="id")
+    weights["weight"] = area_weights(weights, grid, "lat")
     got = batch_means(
         grid.time.to_index(), grid, _args(x_dim="lon", y_dim="lat"), GridWeights(*build_weights_matrix(weights))
     ).set_index("location_id")["value"]
