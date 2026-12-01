@@ -1,36 +1,37 @@
-"""Ingest NRCS AWDB streamflow forecasts and observations (per-location processing with water year support).
+"""Ingest NRCS AWDB streamflow forecasts and observations (per-water-year caching pattern).
 
-This workflow processes each location sequentially:
-1. Fetch location's observations and forecasts
-2. Identify unique full forecast periods for the location
+This workflow processes each water year separately and caches results to bound memory:
+1. For each water year: fetch all locations' observations and forecasts
+2. For each location: identify unique full forecast periods
 3. Generate cumsum observations (only for period months)
-4. Extract final observed values from cumsum
-5. Process forecasts with Cases A/B/C retagging and reconstruction
-6. Write all locations' combined data to warehouse
+4. Process forecasts with Case C reconstruction logic
+5. Cache results per water year (memory freed after each write)
+6. Load all cached water years to warehouse at the end
 """
 
 from __future__ import annotations
 
-import logging
-from datetime import datetime, timedelta
+from datetime import date
 from pathlib import Path
 from typing import Union
 
 import pandas as pd
-from prefect import flow, get_run_logger, task
-from prefect.cache_policies import NO_CACHE
-
-import teehr
-from teehr.evaluation.spark_session_utils import create_spark_session
+from prefect import flow, get_run_logger
+from teehr.utils.utils import remove_dir_if_exists
 
 from utils import nrcs_utils
-from utils.nrcs_utils import _FORECAST_COLUMNS
-from workflows.utils.common_utils import initialize_evaluation
+from utils.nrcs_utils import _FORECAST_COLUMNS, _OBSERVED_COLUMNS
+from utils import water_supply_utils
+from workflows.utils.common_utils import (
+    get_primary_location_ids,
+    get_secondary_location_ids,
+    initialize_evaluation,
+    load_to_warehouse,
+)
 
-
-# Constants
-CONFIGURATION_NAME_FORECASTS = "nrcs_adjusted_forecast"
-CONFIGURATION_NAME_OBSERVATIONS = "nrcs_adjusted_observed"
+LOCATION_ID_PREFIX = "nrcs"
+FORECAST_CONFIGURATION_NAME = "nrcs_forecast"
+OBSERVED_CONFIGURATION_NAME = "nrcs_observed"
 
 
 def _water_year_to_dates(water_year: int) -> tuple[str, str]:
@@ -38,152 +39,26 @@ def _water_year_to_dates(water_year: int) -> tuple[str, str]:
     
     Water year runs Oct 1 (of WY-1) to Sep 30 (of WY).
     E.g., WY2025 → (2024-10-01, 2025-09-30)
-    
-    Args:
-        water_year: Water year number (e.g., 2025)
-    
-    Returns:
-        Tuple of (start_date_str, end_date_str) in ISO format
     """
-    start_date = datetime(year=water_year - 1, month=10, day=1).date()
-    end_date = datetime(year=water_year, month=9, day=30).date()
+    start_date = date(year=water_year - 1, month=10, day=1)
+    end_date = date(year=water_year, month=9, day=30)
     return start_date.isoformat(), end_date.isoformat()
-
-
-@task(timeout_seconds=60 * 5, retries=2)
-def _initialize_evaluation(
-    temp_dir_path: Union[str, Path],
-    start_spark_cluster: bool = False,
-) -> teehr.RemoteReadWriteEvaluation:
-    """Initialize Spark session and RemoteReadWriteEvaluation object."""
-    logger = get_run_logger()
-    logger.info(
-        f"Initializing evaluation with temp_dir_path={temp_dir_path}, "
-        f"start_spark_cluster={start_spark_cluster}"
-    )
-
-    ev = initialize_evaluation(
-        temp_dir_path=temp_dir_path,
-        start_spark_cluster=start_spark_cluster,
-    )
-
-    logger.info("✅ Evaluation initialized successfully")
-    return ev
-
-
-@task(timeout_seconds=60 * 5, retries=1)
-def _get_nrcs_locations_observed(
-    ev: teehr.RemoteReadWriteEvaluation,
-) -> list[str]:
-    """Query observed NRCS locations from location_id_aliases table."""
-    logger = get_run_logger()
-
-    try:
-        locations_df = (
-            ev.location_id_aliases.filter(
-                filters=[
-                    {"column": "location_id_alias", "operator": "like", "value": "nrcs-%"}
-                ]
-            )
-            .to_pandas()
-        )
-
-        location_ids = locations_df["location_id_alias"].unique().tolist()
-        logger.info(f"Found {len(location_ids)} NRCS observed locations")
-
-        return location_ids
-    except Exception as e:
-        logger.warning(f"⚠️ Failed to query observed NRCS locations: {e}")
-        return []
-
-
-@task(timeout_seconds=60 * 5, retries=1)
-def _get_nrcs_locations_forecast(
-    ev: teehr.RemoteReadWriteEvaluation,
-) -> list[str]:
-    """Query forecast NRCS locations from location_crosswalks table."""
-    logger = get_run_logger()
-
-    try:
-        crosswalks_df = (
-            ev.location_crosswalks.filter(
-                filters=[
-                    {
-                        "column": "secondary_location_id",
-                        "operator": "like",
-                        "value": "nrcs-%",
-                    }
-                ]
-            )
-            .to_pandas()
-        )
-
-        secondary_ids = crosswalks_df["secondary_location_id"].unique().tolist()
-        logger.info(f"Found {len(secondary_ids)} NRCS forecast locations")
-
-        return secondary_ids
-    except Exception as e:
-        logger.warning(f"⚠️ Failed to query forecast NRCS locations: {e}")
-        return []
-
-
-@task(cache_policy=NO_CACHE, retries=2, retry_delay_seconds=30, timeout_seconds=60 * 15)
-def _fetch_nrcs_observations(
-    location_id: str,
-    start_date: str,
-    end_date: str,
-) -> pd.DataFrame:
-    """Fetch NRCS observations for a single location from API."""
-    logger = get_run_logger()
-
-    try:
-        df = nrcs_utils.fetch_nrcs_observations(
-            start_date=start_date,
-            end_date=end_date,
-            location_ids=location_id,
-        )
-        logger.info(f"✅ Fetched {len(df)} observation records for {location_id}")
-        return df
-    except Exception as e:
-        logger.error(f"❌ Failed to fetch observations for {location_id}: {e}")
-        return pd.DataFrame()
-
-
-@task(cache_policy=NO_CACHE, retries=2, retry_delay_seconds=30, timeout_seconds=60 * 15)
-def _fetch_nrcs_forecasts(
-    location_id: str,
-    start_date: str,
-    end_date: str,
-) -> pd.DataFrame:
-    """Fetch NRCS forecasts for a single location from API."""
-    logger = get_run_logger()
-
-    try:
-        df = nrcs_utils.fetch_nrcs_forecasts(
-            start_date=start_date,
-            end_date=end_date,
-            location_ids=location_id,
-        )
-        logger.info(f"✅ Fetched {len(df)} forecast records for {location_id}")
-        return df
-    except Exception as e:
-        logger.error(f"❌ Failed to fetch forecasts for {location_id}: {e}")
-        return pd.DataFrame()
 
 
 def _process_location(
     location_id: str,
     obs_df: pd.DataFrame,
     forecast_df: pd.DataFrame,
+    water_year: int,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Process a single location's observations and forecasts.
     
-    Returns tuple of (combined_obs_df, forecast_df) where obs_df includes
-    raw observations, cumsum observations, and final observed values.
+    Returns tuple of (obs_df, forecast_df) where obs_df includes
+    raw monthly observations, window totals (when complete), and running totals.
+    Window totals stamped at window start; running totals at next month start.
     """
     logger = get_run_logger()
     
-    # Skip if either dataset is empty
     if obs_df.empty or forecast_df.empty:
         logger.warning(f"⚠️ Skipping {location_id}: obs={len(obs_df)}, fcst={len(forecast_df)}")
         return obs_df, forecast_df
@@ -194,33 +69,30 @@ def _process_location(
     
     if not location_periods:
         logger.warning(f"⚠️ No forecast periods identified for {location_id}")
-        return obs_df, forecast_df
+        return obs_df, pd.DataFrame(columns=forecast_df.columns) if not forecast_df.empty else forecast_df
     
     logger.info(f"Found periods for {location_id}: {location_periods}")
     
-    # Generate cumsum observations (only for period months)
-    cumsum_obs_df = nrcs_utils._generate_observed_cumsum(
-        location_obs_df=obs_df,
-        periods=location_periods,
-        location_id=location_id,
+    # Build variable names from periods for seasonal_volumes
+    variable_names = [f"volume_{start:02d}{end:02d}_sum" for start, end in location_periods]
+    cumsum_variable_names = [f"volume_{start:02d}{end:02d}_cumsum" for start, end in location_periods]
+    
+    # Generate window and running totals from monthly observations
+    seasonal_obs_df = water_supply_utils.seasonal_volumes(
+        monthly_df=obs_df,
+        variable_names=variable_names,
+        cumsum_variable_names=cumsum_variable_names,
+        water_year=water_year,
     )
     
-    if not cumsum_obs_df.empty:
-        logger.info(f"Generated {len(cumsum_obs_df)} cumsum observations for {location_id}")
-        obs_df = pd.concat([obs_df, cumsum_obs_df], ignore_index=True)
+    if not seasonal_obs_df.empty:
+        logger.info(f"Generated {len(seasonal_obs_df)} seasonal observations for {location_id}")
+        obs_df = pd.concat([obs_df, seasonal_obs_df], ignore_index=True)
+        cumsum_obs_df = seasonal_obs_df[seasonal_obs_df["variable_name"].str.contains("cumsum")]
+    else:
+        cumsum_obs_df = pd.DataFrame(columns=obs_df.columns)
     
-    # Extract final observed values from cumsum
-    final_obs_df = nrcs_utils._extract_final_observed_from_cumsum(
-        location_cumsum_df=cumsum_obs_df,
-        periods=location_periods,
-        location_id=location_id,
-    )
-    
-    if not final_obs_df.empty:
-        logger.info(f"Generated {len(final_obs_df)} final observed values for {location_id}")
-        obs_df = pd.concat([obs_df, final_obs_df], ignore_index=True)
-    
-    # Process forecasts with Cases A/B/C logic
+    # Process forecasts with Case C logic
     processed_forecast_df = nrcs_utils._process_location_forecasts(
         location_forecasts_df=forecast_df,
         location_cumsum_df=cumsum_obs_df,
@@ -237,43 +109,55 @@ def _process_location(
     return obs_df, forecast_df
 
 
-@task(cache_policy=NO_CACHE, timeout_seconds=60 * 60)
-def _process_all_locations_for_period(
+def _process_water_year(
     location_ids: list[str],
-    start_date: str,
-    end_date: str,
+    water_year: int,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Process all locations for a specific date period.
+    """Process all locations for a single water year.
     
-    Returns combined obs_df and forecast_df for all locations in this period.
+    Returns tuple of (obs_df, forecast_df) for this water year.
+    One water year at a time bounds memory and request size for long backfills.
     """
     logger = get_run_logger()
+    start_date_str, end_date_str = _water_year_to_dates(water_year)
+    logger.info(f"Processing water year {water_year}: {start_date_str} to {end_date_str}")
     
     all_obs = []
     all_forecasts = []
     
     for idx, location_id in enumerate(location_ids, 1):
-        logger.info(f"Processing location {idx}/{len(location_ids)}: {location_id}")
+        logger.info(f"  Location {idx}/{len(location_ids)}: {location_id}")
         
         # Fetch data for this location
-        obs_df = _fetch_nrcs_observations(location_id, start_date, end_date)
-        forecast_df = _fetch_nrcs_forecasts(location_id, start_date, end_date)
+        obs_df = nrcs_utils.fetch_nrcs_observations(
+            start_date=start_date_str,
+            end_date=end_date_str,
+            location_ids=location_id,
+        )
+        forecast_df = nrcs_utils.fetch_nrcs_forecasts(
+            start_date=start_date_str,
+            end_date=end_date_str,
+            location_ids=location_id,
+        )
         
         if obs_df.empty or forecast_df.empty:
             logger.warning(f"⚠️ Skipping {location_id}: insufficient data")
             continue
+        
+        logger.info(f"    Fetched {len(obs_df)} obs, {len(forecast_df)} forecasts")
         
         # Process this location
         processed_obs, processed_forecast = _process_location(
             location_id=location_id,
             obs_df=obs_df,
             forecast_df=forecast_df,
+            water_year=water_year,
         )
         
         all_obs.append(processed_obs)
         all_forecasts.append(processed_forecast)
     
-    # Combine all locations
+    # Combine all locations for this water year
     combined_obs_df = (
         pd.concat(all_obs, ignore_index=True) if all_obs else pd.DataFrame()
     )
@@ -282,197 +166,98 @@ def _process_all_locations_for_period(
     )
     
     logger.info(
-        f"Combined results: {len(combined_obs_df)} obs records, "
-        f"{len(combined_forecast_df)} forecast records"
+        f"Water year {water_year} results: {len(combined_obs_df)} obs, "
+        f"{len(combined_forecast_df)} forecasts"
     )
     
     return combined_obs_df, combined_forecast_df
 
 
-@task(timeout_seconds=60 * 10, retries=1)
-def _load_to_warehouse_primary(
-    ev: teehr.RemoteReadWriteEvaluation,
-    obs_df: pd.DataFrame,
-) -> None:
-    """Load observations to warehouse primary_timeseries table."""
-    logger = get_run_logger()
-    
-    if obs_df.empty:
-        logger.warning("⚠️ No observations to load")
-        return
-    
-    try:
-        ev.primary_timeseries.load_dataframe(
-            df=obs_df,
-            write_mode="upsert"
-        )
-        logger.info(f"✅ Loaded {len(obs_df)} observation records to warehouse")
-    except Exception as e:
-        logger.error(f"❌ Failed to load observations: {e}")
-        raise
-
-
-@task(timeout_seconds=60 * 10, retries=1)
-def _load_to_warehouse_secondary(
-    ev: teehr.RemoteReadWriteEvaluation,
-    forecast_df: pd.DataFrame,
-) -> None:
-    """Load forecasts to warehouse secondary_timeseries table."""
-    logger = get_run_logger()
-    
-    if forecast_df.empty:
-        logger.warning("⚠️ No forecasts to load")
-        return
-    
-    try:
-        ev.secondary_timeseries.load_dataframe(
-            df=forecast_df,
-            write_mode="upsert"
-        )
-        logger.info(f"✅ Loaded {len(forecast_df)} forecast records to warehouse")
-    except Exception as e:
-        logger.error(f"❌ Failed to load forecasts: {e}")
-        raise
-
-
-@task(cache_policy=NO_CACHE, timeout_seconds=60 * 90)
-def _process_single_water_year(
-    location_ids: list[str],
-    water_year: int,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Process all locations for a single water year.
-    
-    Args:
-        location_ids: List of location IDs to process
-        water_year: Water year number (e.g., 2025)
-    
-    Returns:
-        Tuple of (obs_df, forecast_df) for this water year
-    """
-    logger = get_run_logger()
-    start_date_str, end_date_str = _water_year_to_dates(water_year)
-    logger.info(f"Processing water year {water_year}: {start_date_str} to {end_date_str}")
-    
-    obs_df, forecast_df = _process_all_locations_for_period(
-        location_ids=location_ids,
-        start_date=start_date_str,
-        end_date=end_date_str,
-    )
-    
-    return obs_df, forecast_df
-
-
 @flow(name="ingest-nrcs-streamflow-forecasts-observations")
 def ingest_nrcs_streamflow_forecasts_observations(
     temp_dir_path: Union[str, Path] = "/data/temp-spark",
-    end_WY: int = 2025,
     start_WY: Union[int, None] = None,
-    start_spark_cluster: bool = False,
-    location_ids: Union[str, list[str], None] = None,
+    end_WY: Union[int, None] = None,
 ) -> None:
     """Main workflow for ingesting NRCS streamflow forecasts and observations.
     
-    Water-year based processing:
-    1. For each water year (start_WY to end_WY):
-       a. For each location: fetch obs and forecasts
-       b. Identify unique full forecast periods
-       c. Generate cumsum and final observed for those periods
-       d. Process forecasts with Cases A/B/C reconstruction
-    2. Combine all water years and load to warehouse
+    Fetches whole water years (Oct-Sep), by default from the previous water year
+    through the current one, and upserts, so revised forecasts and observations
+    are picked up. Use an earlier start_WY to backfill.
+    
+    One water year at a time bounds memory on long backfills.
     
     Args:
         temp_dir_path: Path to temporary Spark working directory
-        end_WY: End water year number (e.g., 2025). Required.
-        start_WY: Start water year number (e.g., 2023). Defaults to end_WY (single year).
-        start_spark_cluster: Whether to start a new Spark cluster
-        location_ids: Specific location IDs to process (optional filter)
+        start_WY: Start water year number (e.g., 2023). Defaults to previous water year.
+        end_WY: End water year number (e.g., 2025). Defaults to current water year.
     """
     logger = get_run_logger()
-    logger.info("🚀🚀🚀 RUNNING NRCS WORKFLOW (WATER YEAR MODE) 🚀🚀🚀")
-    ev = None
+    logger.info("🚀 RUNNING NRCS WORKFLOW 🚀")
     
     try:
-        # Set start_WY to end_WY if not provided
+        # Compute default water years if not provided
+        if end_WY is None:
+            end_WY = water_supply_utils.water_year(pd.Timestamp.now())
         if start_WY is None:
-            start_WY = end_WY
+            start_WY = end_WY - 1
         
-        logger.info(f"Processing water years: {start_WY} to {end_WY}")
+        water_years = range(start_WY, end_WY + 1)
+        logger.info(f"Processing NRCS water years {water_years[0]}-{water_years[-1]}")
         
-        # Initialize
-        ev = _initialize_evaluation(
+        # Initialize evaluation
+        ev = initialize_evaluation(
             temp_dir_path=temp_dir_path,
             start_spark_cluster=False,
         )
         
-        # Get location lists
-        obs_location_ids = _get_nrcs_locations_observed(ev)
-        forecast_location_ids = _get_nrcs_locations_forecast(ev)
+        # Forecasts only for crosswalked stations, observations only for aliased ones
+        forecast_location_ids = get_secondary_location_ids(ev, LOCATION_ID_PREFIX)
+        observed_location_ids = get_primary_location_ids(ev, LOCATION_ID_PREFIX)
         
-        # Use intersection of both lists (must have both obs and forecasts)
-        all_location_ids = sorted(set(obs_location_ids) & set(forecast_location_ids))
-        
-        if not all_location_ids:
-            logger.warning("⚠️ No NRCS locations found with both observations and forecasts")
+        if not forecast_location_ids and not observed_location_ids:
+            logger.warning("No NRCS stations found in the location tables. Skipping.")
+            ev.spark.stop()
             return
         
-        logger.info(f"Processing {len(all_location_ids)} NRCS locations")
+        logger.info(f"NRCS forecast locations: {len(forecast_location_ids)}")
+        logger.info(f"NRCS observed locations: {len(observed_location_ids)}")
         
-        # Process each water year and accumulate results
-        all_obs = []
-        all_forecasts = []
+        # Use intersection (must have both obs and forecasts)
+        all_location_ids = sorted(set(observed_location_ids) & set(forecast_location_ids))
+        logger.info(f"Processing {len(all_location_ids)} NRCS locations with both obs and forecasts")
         
-        for wy in range(start_WY, end_WY + 1):
-            logger.info(f"\n{'='*60}")
-            logger.info(f"Water Year {wy}")
-            logger.info(f"{'='*60}")
+        # Setup cache directory
+        cache_dir = Path(ev.cache_dir, "fetching", "nrcs_water_supply")
+        remove_dir_if_exists(cache_dir)
+        
+        # Process one water year at a time, caching results
+        for water_year in water_years:
+            obs_df, forecast_df = _process_water_year(all_location_ids, water_year)
             
-            obs_df, forecast_df = _process_single_water_year(
-                location_ids=all_location_ids,
-                water_year=wy,
-            )
-            
+            # Cache this water year (memory freed after write)
+            timeseries = {}
             if not obs_df.empty:
-                all_obs.append(obs_df)
+                obs_df["reference_time"] = None
+                obs_df["configuration_name"] = OBSERVED_CONFIGURATION_NAME
+                timeseries["primary_timeseries"] = obs_df[_OBSERVED_COLUMNS]
+            
             if not forecast_df.empty:
-                all_forecasts.append(forecast_df)
+                forecast_df["configuration_name"] = FORECAST_CONFIGURATION_NAME
+                timeseries["secondary_timeseries"] = forecast_df[_FORECAST_COLUMNS]
+            
+            water_supply_utils.cache_water_year(cache_dir, water_year, timeseries)
+            logger.info(f"✅ Cached NRCS water year {water_year}")
         
-        # Combine all water years
-        combined_obs_df = (
-            pd.concat(all_obs, ignore_index=True) if all_obs else pd.DataFrame()
-        )
-        combined_forecast_df = (
-            pd.concat(all_forecasts, ignore_index=True) if all_forecasts else pd.DataFrame()
-        )
+        # Load all cached water years to warehouse
+        water_supply_utils.load_cached_timeseries(ev, cache_dir)
+        logger.info("✅ Completed loading NRCS data into the warehouse")
         
-        logger.info(f"\n{'='*60}")
-        logger.info("Final Results")
-        logger.info(f"{'='*60}")
-        logger.info(
-            f"Combined {end_WY - start_WY + 1} water years: "
-            f"{len(combined_obs_df)} obs records, {len(combined_forecast_df)} forecast records"
-        )
-        
-        if combined_obs_df.empty or combined_forecast_df.empty:
-            logger.warning("⚠️ No data to load")
-            return
-        
-        # Load to warehouse
-        _load_to_warehouse_primary(ev, combined_obs_df)
-        _load_to_warehouse_secondary(ev, combined_forecast_df)
-        
-        logger.info("✅ NRCS ingest workflow completed successfully")
+        ev.spark.stop()
     
     except Exception as e:
         logger.error(f"❌ NRCS ingest workflow failed: {e}")
         raise
-    
-    finally:
-        if ev is not None:
-            try:
-                ev.spark.stop()
-                logger.info("⏰ Spark session stopped")
-            except Exception as e:
-                logger.warning(f"⚠️ Error stopping Spark: {e}")
 
 
 __all__ = ["ingest_nrcs_streamflow_forecasts_observations"]

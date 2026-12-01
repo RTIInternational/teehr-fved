@@ -227,4 +227,21 @@ def _get_forecasts(
     )
 
 
+def _get_stations(
+    station_triplets: str | Sequence[str],
+    *,
+    timeout: int = DEFAULT_TIMEOUT,
+) -> list[dict[str, Any]]:
+    """Get station metadata from `/services/v1/stations`.
+    
+    Returns station objects including dataTimeZone (GMT offset).
+    """
+    params = {
+        "stationTriplets": _to_csv(station_triplets, normalize_station_triplets=True),
+        "returnStationElements": False,
+    }
+    raw_response = _get("stations", params, timeout=timeout)
+    return raw_response or []
+
+
 __all__: list[str] = []

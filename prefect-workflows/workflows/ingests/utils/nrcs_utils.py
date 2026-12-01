@@ -120,29 +120,6 @@ def _water_year(dt: Any) -> int:
     return ts.year + 1 if ts.month >= 10 else ts.year
 
 
-def _water_year_bounds(
-    begin_date: str | datetime | pd.Timestamp | None,
-    end_date: str | datetime | pd.Timestamp | None,
-) -> tuple[str | None, str | None]:
-    """Return YYYY-MM-DD bounds for the full water year(s) covering begin_date and end_date."""
-    expanded_begin = None
-    expanded_end = None
-
-    if begin_date is not None:
-        ts_begin = pd.to_datetime(begin_date, errors="coerce")
-        if pd.isna(ts_begin):
-            raise ValueError(f"Invalid begin_publication_date: {begin_date!r}")
-        start_wy = _water_year(ts_begin)
-        expanded_begin = f"{start_wy - 1}-10-01"
-
-    if end_date is not None:
-        ts_end = pd.to_datetime(end_date, errors="coerce")
-        if pd.isna(ts_end):
-            raise ValueError(f"Invalid end_publication_date: {end_date!r}")
-        end_wy = _water_year(ts_end)
-        expanded_end = f"{end_wy}-09-30"
-
-    return expanded_begin, expanded_end
 
 
 def _get_data(
@@ -194,34 +171,15 @@ def _get_forecasts(
     end_publication_date: str | None = None,
     exceedence_probabilities: str | Sequence[str | int] | None = None,
     forecast_periods: str | Sequence[str] | None = None,
-    expand_water_years: bool = True,
     timeout: int = DEFAULT_TIMEOUT,
     **extra_params: Any,
 ) -> _ForecastResponse:
-    """Get forecast data from `/services/v1/forecasts`.
-
-    When `expand_water_years` is True (default), queries the full water year(s)
-    spanned by `begin_publication_date` and `end_publication_date` behind the
-    scenes to guarantee baseline periods and value_time can be derived.
-    """
-    api_begin_date = begin_publication_date
-    api_end_date = end_publication_date
-
-    if expand_water_years:
-        expanded_begin, expanded_end = _water_year_bounds(
-            begin_publication_date,
-            end_publication_date,
-        )
-        if expanded_begin is not None:
-            api_begin_date = expanded_begin
-        if expanded_end is not None:
-            api_end_date = expanded_end
-
+    """Get forecast data from `/services/v1/forecasts`."""
     params = {
         "stationTriplets": _to_csv(station_triplets, normalize_station_triplets=True),
         "elementCodes": _to_csv(element_codes),
-        "beginPublicationDate": api_begin_date,
-        "endPublicationDate": api_end_date,
+        "beginPublicationDate": begin_publication_date,
+        "endPublicationDate": end_publication_date,
         "exceedenceProbabilities": _to_csv(exceedence_probabilities),
         "forecastPeriods": _to_csv(forecast_periods),
     }
@@ -242,8 +200,6 @@ def _get_forecasts(
 
 AC_FT_TO_M3 = 1_233.48183754752
 KAC_FT_TO_M3 = 1_233_481.83754752
-
-MONTH_INITIALS = ("j", "f", "m", "a", "m", "j", "j", "a", "s", "o", "n", "d")
 
 UNIT_CODE_TO_CONVERSION_MAPPING: dict[str, float] = {
     "kac_ft": KAC_FT_TO_M3,
@@ -456,13 +412,109 @@ def _forecast_period_metadata(
     return variable_name, value_time
 
 
+# Timezone cache: maps station_triplet -> GMT offset (float)
+_STATION_TIMEZONE_CACHE: dict[str, float | None] = {}
+
+
+def _get_station_timezone(station_triplet: str) -> float | None:
+    """Get timezone offset (from GMT) for a station.
+    
+    Returns timezone offset as float (e.g., -8.0 for PST),
+    or None if not available. Uses cached results to minimize API calls.
+    
+    Parameters
+    ----------
+    station_triplet : str
+        Station triplet (e.g., "09361500:CO:USGS")
+        
+    Returns
+    -------
+    float | None
+        Timezone offset from GMT, or None if unavailable
+    """
+    station_triplet = _normalize_station_triplet(station_triplet)
+    
+    if station_triplet in _STATION_TIMEZONE_CACHE:
+        return _STATION_TIMEZONE_CACHE[station_triplet]
+    
+    try:
+        from . import nrcs_api_accessor
+        response = nrcs_api_accessor._get_stations(station_triplet)
+        
+        if response and len(response) > 0:
+            station = response[0]
+            timezone_offset = station.get("dataTimeZone")
+            _STATION_TIMEZONE_CACHE[station_triplet] = timezone_offset
+            return timezone_offset
+    except Exception as e:
+        warnings.warn(
+            f"Failed to fetch timezone for station {station_triplet}: {e}. "
+            "Publication dates will be treated as UTC.",
+            UserWarning,
+            stacklevel=2,
+        )
+    
+    _STATION_TIMEZONE_CACHE[station_triplet] = None
+    return None
+
+
+def _convert_publication_time_to_utc(
+    publication_date_str: str | None,
+    station_triplet: str,
+) -> pd.Timestamp:
+    """Convert publication date from station-local time to UTC.
+    
+    NRCS AWDB API provides publication dates in station-local time.
+    This function fetches the station's timezone and converts to UTC.
+    If timezone is unavailable, treats the time as already-UTC (fallback).
+    
+    Parameters
+    ----------
+    publication_date_str : str | None
+        Publication date string from API (in station-local time)
+    station_triplet : str
+        Station triplet to look up timezone
+        
+    Returns
+    -------
+    pd.Timestamp
+        UTC-aware timestamp, or NaT if parsing fails
+    """
+    pub_datetime = pd.to_datetime(publication_date_str, errors="coerce")
+    
+    if pd.isna(pub_datetime):
+        return pd.NaT
+    
+    timezone_offset = _get_station_timezone(station_triplet)
+    
+    if timezone_offset is not None:
+        # Treat as naive local time, then subtract offset to get UTC
+        pub_datetime_utc = pub_datetime - pd.Timedelta(hours=timezone_offset)
+        return pub_datetime_utc.tz_localize("UTC")
+    
+    # Fallback: treat as UTC if timezone unavailable
+    return pub_datetime.tz_localize("UTC")
+
+
 def _latest_forecast_revisions(
     forecast_items: Sequence[dict[str, Any]],
+    station_triplet: str | None = None,
 ) -> list[dict[str, Any]]:
     """Keep the latest issue per element, publication date, and exact period.
 
     Called separately for each station. Valid issue dates outrank missing dates.
     Equal issue dates, or two missing issue dates, retain the last API record.
+    
+    Publication dates are converted from station-local time to UTC if timezone
+    information is available via the station metadata endpoint.
+    
+    Parameters
+    ----------
+    forecast_items : Sequence[dict[str, Any]]
+        List of forecast items from API response
+    station_triplet : str | None
+        Station triplet for timezone lookup. If provided, publication dates
+        are converted from local time to UTC. If None, times are treated as UTC.
     """
     latest_items: dict[
         tuple[str | None, pd.Timestamp, tuple[int, int, int, int]],
@@ -470,9 +522,17 @@ def _latest_forecast_revisions(
     ] = {}
 
     for item in forecast_items:
-        publication_time = pd.to_datetime(
-            item.get("publicationDate"), errors="coerce", utc=True
-        )
+        # Convert publication date from station-local to UTC
+        if station_triplet:
+            publication_time = _convert_publication_time_to_utc(
+                item.get("publicationDate"),
+                station_triplet,
+            )
+        else:
+            publication_time = pd.to_datetime(
+                item.get("publicationDate"), errors="coerce", utc=True
+            )
+        
         if pd.isna(publication_time):
             continue
 
@@ -493,6 +553,7 @@ def _latest_forecast_revisions(
             latest_items[key] = (issue_time, item)
 
     return [item for _, item in latest_items.values()]
+
 
 
 def _format_rows(
@@ -549,7 +610,11 @@ def _forecasts_to_dataframe(
     begin_publication_date: str | None = None,
     end_publication_date: str | None = None,
 ) -> pd.DataFrame:
-    """Format forecast-endpoint records using their individual forecastPeriod."""
+    """Format forecast-endpoint records using their individual forecastPeriod.
+    
+    Publication dates are converted from station-local time to UTC using
+    timezone metadata from the NRCS station endpoint.
+    """
     configuration_name = "nrcs_adjusted_forecast"
 
     if begin_publication_date is None:
@@ -580,10 +645,13 @@ def _forecasts_to_dataframe(
             )
         ]
 
-        for item in _latest_forecast_revisions(mapped_items):
+        # Pass station_triplet for timezone conversion
+        for item in _latest_forecast_revisions(mapped_items, station_triplet=station_triplet):
             element_code = item["elementCode"]
-            publication_time = pd.to_datetime(
-                item.get("publicationDate"), errors="coerce"
+            # Convert publication date to UTC with timezone awareness
+            publication_time = _convert_publication_time_to_utc(
+                item.get("publicationDate"),
+                station_triplet or "",
             )
             if pd.isna(publication_time):
                 continue
@@ -604,14 +672,6 @@ def _forecasts_to_dataframe(
                 "_element_code": element_code,
             }
 
-            rows.append(
-                {
-                    **row_base,
-                    "member": "mean",
-                    "value": item.get("periodNormal"),
-                }
-            )
-
             for member, value in (item.get("forecastValues") or {}).items():
                 rows.append(
                     {
@@ -628,6 +688,7 @@ def _forecasts_to_dataframe(
         start_date=begin_publication_date,
         end_date=end_publication_date,
     )
+
 
 
 def _observed_to_dataframe(
@@ -840,7 +901,6 @@ def fetch_nrcs_forecasts(
             element_codes=CONFIG_TO_ELEMENT_MAPPING["nrcs_adjusted_forecast"],
             begin_publication_date=start_date,
             end_publication_date=end_date,
-            expand_water_years=False,
         )
         frames.append(_forecasts_to_dataframe(response))
 
@@ -1111,13 +1171,13 @@ def _process_location_forecasts(
 ) -> pd.DataFrame:
     """Process forecasts for one location with Cases A/B/C retagging and reconstruction.
     
-    Applies three-case logic to all forecast entries:
-    - **Case A (Full period):** volume_MMDD_sum → keep as volume_MMDD_sum, use value directly
-    - **Case B (Earlier month):** volume_MMCC_sum (earlier month, same end) → retag to 
-      volume_MMDD_sum (full period), use value directly
-    - **Case C (Truncated):** volume_NNDD_sum (truncated, same end) → retag to 
-      volume_MMDD_sum (full period), reconstruct value using cumsum of previous month
+    Applies Case C reconstruction only: retag truncated periods to full periods,
+    reconstructing values using cumsum of previous month when needed.
     
+    - Full period (volume_MMDD_sum where MM is the full start): use value directly
+    - Truncated (volume_NNDD_sum where NN > MM): retag to volume_MMDD_sum,
+      reconstruct value = cumsum_of_previous_month + forecast_value
+
     Parameters
     ----------
     location_forecasts_df : pd.DataFrame
@@ -1138,10 +1198,12 @@ def _process_location_forecasts(
     if location_forecasts_df.empty or not periods:
         return location_forecasts_df[[]].copy()
     
-    # Create a mapping of end_month → full period start_month
-    end_to_full_start: dict[int, int] = {}
-    for start_month, end_month in periods:
-        end_to_full_start[end_month] = start_month
+    # Build mapping from (truncated_start, end) to full_start for Case C reconstruction
+    # Only keep mappings where truncated_start > full_start (actual truncations)
+    truncation_map = {}
+    for full_start_month, end_month in periods:
+        for truncated_start_month in range(full_start_month + 1, end_month + 1):
+            truncation_map[(truncated_start_month, end_month)] = full_start_month
     
     output_rows: list[dict[str, Any]] = []
     
@@ -1164,26 +1226,15 @@ def _process_location_forecasts(
         except (ValueError, IndexError):
             continue
         
-        # Check if this end_month has a full period
-        if this_end_month not in end_to_full_start:
-            continue
-        
-        full_start_month = end_to_full_start[this_end_month]
-        full_var_name = f"volume_{full_start_month:02d}{this_end_month:02d}_sum"
-        
-        # Apply three-case logic
         output_row = row.copy()
-        output_row["variable_name"] = full_var_name
         
-        if this_start_month == full_start_month:
-            # Case A: Full period - use value directly
-            reconstructed_value = row["value"]
-        elif this_start_month < full_start_month:
-            # Case B: Earlier month forecast - use value directly (no cumsum offset)
-            reconstructed_value = row["value"]
-        else:
-            # Case C: Truncated variant - add previous month's cumsum and adjust value_time
-            # e.g., if forecast starts in May (05), previous is April (04)
+        # Case: Truncated period that needs reconstruction
+        if (this_start_month, this_end_month) in truncation_map:
+            full_start_month = truncation_map[(this_start_month, this_end_month)]
+            full_var_name = f"volume_{full_start_month:02d}{this_end_month:02d}_sum"
+            output_row["variable_name"] = full_var_name
+            
+            # Reconstruct: get previous month's cumsum and add to forecast value
             previous_month = this_start_month - 1
             if previous_month == 0:
                 previous_month = 12
@@ -1204,11 +1255,13 @@ def _process_location_forecasts(
                 reconstructed_value = row["value"]
             
             # Adjust value_time to the start month of the full period
-            # Get the year from current value_time, then set to start_month
             current_value_time = pd.Timestamp(row["value_time"])
             output_row["value_time"] = current_value_time.replace(month=full_start_month, day=1)
+            output_row["value"] = reconstructed_value
+        else:
+            # Full period or unmapped period - keep as-is
+            pass
         
-        output_row["value"] = reconstructed_value
         output_rows.append(output_row)
     
     return pd.DataFrame(output_rows)[_FORECAST_COLUMNS] if output_rows else pd.DataFrame(columns=_FORECAST_COLUMNS)

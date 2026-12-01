@@ -248,7 +248,7 @@ deployments:
     }
     work_pool: *work_pool_small
     schedule: 
-      cron: "0 9 1,15 * *"
+      cron: "0 9 8,20 * *"
       active: true
 
   # CNRFC Ingest
