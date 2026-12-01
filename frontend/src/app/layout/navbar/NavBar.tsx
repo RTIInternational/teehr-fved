@@ -1,18 +1,9 @@
-import {
-  AppShell,
-  Center,
-  Divider,
-  Group,
-  Image,
-  NavLink,
-  ScrollArea,
-  Stack,
-  Text,
-} from '@mantine/core';
+import { AppShell, Center, Divider, Image, NavLink, ScrollArea, Text } from '@mantine/core';
 import { IconExternalLink } from '@tabler/icons-react';
 import { NavLink as RouterLink } from 'react-router-dom';
 
 import { useAuth } from '@/shared/auth';
+import { FvedLogo } from '@/shared/components/FvedLogo';
 import { newViews } from '@/views/registry';
 
 import { UserLogin } from './UserLogin';
@@ -31,14 +22,7 @@ export const NavBar = () => {
       <AppShell.Section>
         <RouterLink to="/" className={classes.logoLink}>
           <Center p="lg">
-            <Stack gap={0}>
-              <Group align="center" justify="center" gap="xs" wrap="nowrap">
-                <Image src="/usbr-seal-white.png" alt="USBR Logo" w={54} />
-                <Text fz={60} fw={800} lh={1} className={classes.logoText}>
-                  FVED
-                </Text>
-              </Group>
-            </Stack>
+            <FvedLogo />
           </Center>
         </RouterLink>
         <Divider />

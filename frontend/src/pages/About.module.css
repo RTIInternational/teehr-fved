@@ -33,17 +33,30 @@
   text-align: center;
 }
 
-.heroTitle {
-  font-size: clamp(2rem, 1.475rem + 2.7vw, 3.5rem);
+.heroLead {
+  font-size: clamp(1.125rem, 0.95rem + 0.9vw, 1.6rem);
   font-weight: 300;
-  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-align: center;
+  color: var(--mantine-color-brand-0);
+}
+
+/* Heading with a short accent rule beneath it. */
+.sectionTitle {
+  color: var(--mantine-color-brand-9);
+  font-size: 1.6rem;
+  font-weight: 600;
   margin-bottom: var(--mantine-spacing-md);
 }
 
-.heroLead {
-  font-size: 1.25rem;
-  font-weight: 300;
-  color: var(--mantine-color-brand-0);
+.sectionTitle::after {
+  content: '';
+  display: block;
+  width: 48px;
+  height: 3px;
+  margin-top: var(--mantine-spacing-xs);
+  background-color: var(--mantine-color-accent-7);
+  border-radius: 2px;
 }
 
 /* Frosted card over the contour background. */
@@ -54,60 +67,77 @@
   border: 1px solid rgba(15, 23, 42, 0.08);
 }
 
-.diagram {
-  display: block;
-  max-width: 100%;
+/* View cards stack their content so the open button sits at the bottom. */
+.viewCard {
+  display: flex;
+  flex-direction: column;
+  border-top: 3px solid var(--mantine-color-brand-8);
+}
+
+.viewButton {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.vennDiagram {
+  flex-shrink: 0;
+  width: 200px;
   height: auto;
-  margin: var(--mantine-spacing-md) auto;
 }
 
-.overviewDiagram {
-  max-width: min(720px, 100%);
-}
-
-/* Bordered list of TEEHR-Python capabilities, image beside description. */
-.features {
+/* Bordered tile per GitHub repository. */
+.repoLink {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  color: inherit;
   border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-sm);
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
 }
 
-.feature {
-  padding: var(--mantine-spacing-sm);
+.repoLink:hover {
+  border-color: var(--mantine-color-brand-5);
+  background-color: var(--mantine-color-brand-0);
 }
 
-.feature + .feature {
-  border-top: 1px solid var(--mantine-color-default-border);
-}
-
-.featureImage {
+.repoIcon {
   flex-shrink: 0;
-  width: 154px;
+  margin-top: 2px;
+  color: var(--mantine-color-brand-9);
+}
+
+.docsLink {
+  align-items: center;
+  gap: 6px;
+}
+
+.partnerLogos {
+  flex-shrink: 0;
+}
+
+.usbrLogo {
+  display: block;
+  width: 180px;
   height: auto;
 }
 
-.iconLink {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--mantine-spacing-xs);
-}
-
-.funding {
-  background: rgba(255, 255, 255, 0.85);
-  border-radius: var(--mantine-radius-md);
-}
-
-.fundingLogo {
-  flex-shrink: 0;
-  width: 160px;
+.rtiLogo {
+  display: block;
+  width: 140px;
   height: auto;
 }
 
 @media (max-width: $mantine-breakpoint-sm) {
-  .featureImage {
-    width: 110px;
+  .teehrIntro {
+    flex-direction: column;
   }
 
-  .fundingLogo {
-    width: 90px;
+  .partners {
+    flex-direction: column;
+    text-align: center;
   }
 }

@@ -16,11 +16,6 @@
   text-decoration: none;
 }
 
-.logoText {
-  /* Trim the line box to the capitals so they center on the seal (where supported). */
-  text-box: trim-both cap alphabetic;
-}
-
 .sectionLabel {
   margin: 0;
   padding: var(--mantine-spacing-sm) var(--mantine-spacing-sm) var(--mantine-spacing-xs);
