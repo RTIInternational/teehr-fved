@@ -78,7 +78,11 @@ export const NavBar = () => {
           Developed by
         </Text> */}
         <Center>
-          <a href="https://www.rti.org/" target="_blank" rel="noopener noreferrer">
+          <a
+            href="https://www.rti.org/focus-area/rti-center-water-resources"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <Image src="/RTI_logo_rgb_sm.png" alt="RTI International" w={150} />
           </a>
         </Center>

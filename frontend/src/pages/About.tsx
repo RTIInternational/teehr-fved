@@ -252,7 +252,11 @@ const About = () => {
                     className={styles.usbrLogo}
                   />
                 </a>
-                <a href="https://www.rti.org/" target="_blank" rel="noreferrer">
+                <a
+                  href="https://www.rti.org/focus-area/rti-center-water-resources"
+                  target="_blank"
+                  rel="noreferrer"
+                >
                   <img
                     src="/RTI_logo_rgb_sm.png"
                     alt="RTI International"
@@ -262,7 +266,10 @@ const About = () => {
               </Group>
               <Text>
                 FVED is developed by{' '}
-                <ExternalLink href="https://www.rti.org/">RTI International</ExternalLink> for the{' '}
+                <ExternalLink href="https://www.rti.org/focus-area/rti-center-water-resources">
+                  RTI International
+                </ExternalLink>{' '}
+                for the{' '}
                 <ExternalLink href="https://www.usbr.gov/">U.S. Bureau of Reclamation</ExternalLink>
                 . Forecast locations, data sources, and evaluation metrics are selected in
                 collaboration with Reclamation and partner agencies.
