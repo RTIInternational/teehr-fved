@@ -59,6 +59,8 @@ export const WaterSupplyForecastPanel = ({
   const [pickedPrefixes, setPickedPrefixes] = useState<string[] | null>(null);
   const [waterYear, setWaterYear] = useState(defaultWaterYear);
   const [requestedWindow, setWindow] = useState<string | null>(null);
+  // Undefined until the user picks: the first source. Null: no band.
+  const [requestedFocus, setFocus] = useState<string | null>();
 
   const selectedSources = sources.filter(
     ({ prefix }) => pickedPrefixes === null || pickedPrefixes.includes(prefix)
@@ -98,6 +100,13 @@ export const WaterSupplyForecastPanel = ({
       ({ forecastWindow }) =>
         forecastWindow.observedTotal !== null || forecastWindow.observedToDate.length > 0
     ) ?? null;
+  // A focused source that is no longer shown hands focus to the first one.
+  const focusedPrefix =
+    requestedFocus === null
+      ? null
+      : ((series.find(({ source }) => source.prefix === requestedFocus) ?? series[0])?.source
+          .prefix ?? null);
+  const handleSourceClick = (prefix: string) => setFocus(prefix === focusedPrefix ? null : prefix);
 
   const handleSourcesChange = (prefixes: string[]) => {
     // Keep at least one source.
@@ -143,10 +152,16 @@ export const WaterSupplyForecastPanel = ({
     body = (
       <>
         <div className={styles.plot}>
-          <WaterSupplyChart series={series} observed={observed} />
+          <WaterSupplyChart
+            series={series}
+            observed={observed}
+            focusedPrefix={focusedPrefix}
+            onSourceClick={handleSourceClick}
+          />
         </div>
         <Text size="xs" c="dimmed" className={styles.caption}>
-          {series.length > 1 && 'Shaded bands span 10–90% exceedance and lines are medians. '}
+          {series.length > 1 &&
+            'Lines are medians; click a source in the legend to show its 10–90% exceedance band. '}
           Exceedance is the chance the volume is exceeded: 10% exceedance is the wetter outcome.
           {missingLabels.length > 0 &&
             ` No ${windowLabels.get(windowKey)} forecast from ${listLabels(missingLabels)}.`}

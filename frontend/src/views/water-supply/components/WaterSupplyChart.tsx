@@ -1,10 +1,10 @@
 import Plotly from 'plotly.js-dist-min';
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 
 import { usePlotResize } from '@/shared/hooks/usePlotResize';
 import { plotConfig, plotLayout } from '@/shared/utils/plotLayout';
 
-import { getSourceColor, type WaterSupplySource } from '../sources';
+import { WATER_SUPPLY_SOURCES, getSourceColor, type WaterSupplySource } from '../sources';
 import { memberExceedance, type ForecastWindow, type VolumePoint } from '../utils/volumes';
 
 const OBSERVED_COLOR = '#000000';
@@ -145,15 +145,21 @@ const detailedForecastTraces = ({ source, forecastWindow: { members } }: ChartSe
 };
 
 /**
- * One of several sources, kept light: the outermost band and the median, in
- * the source's color, as one legend entry that toggles both.
+ * One of several sources: its median, in the source's color, and its
+ * outermost band only if it is the focused source, so any number of sources
+ * stays readable. Its traces share one legend entry, which focuses it.
  */
-const comparedForecastTraces = ({ source, forecastWindow: { members } }: ChartSeries) => {
+const comparedForecastTraces = (
+  { source, forecastWindow: { members } }: ChartSeries,
+  focused: boolean
+) => {
   const traces: Trace[] = [];
   const [outerBand] = memberBands(Object.keys(members));
   const legend = { name: source.label, group: source.prefix };
+  // A fixed legend position per source, whatever order the traces are drawn in.
+  const legendrank = WATER_SUPPLY_SOURCES.indexOf(source) + 1;
 
-  if (outerBand) {
+  if (focused && outerBand) {
     traces.push(
       ...bandTraces(
         members,
@@ -162,7 +168,7 @@ const comparedForecastTraces = ({ source, forecastWindow: { members } }: ChartSe
         // The median carries the legend entry when there is one.
         { ...legend, show: !members.p50 },
         `${source.label} `
-      )
+      ).map((trace) => ({ ...trace, legendrank }))
     );
   }
   if (members.p50) {
@@ -172,8 +178,9 @@ const comparedForecastTraces = ({ source, forecastWindow: { members } }: ChartSe
       mode: medianMode(members.p50),
       name: legend.name,
       legendgroup: legend.group,
-      line: { color: getSourceColor(source), width: 2.5 },
-      marker: { size: 5 },
+      legendrank,
+      line: { color: getSourceColor(source), width: focused ? 2.5 : 1.5 },
+      marker: { size: focused ? 5 : 4 },
       hovertemplate: hover(`${source.label} median`),
     });
   }
@@ -214,10 +221,21 @@ const observedTraces = (observed: ChartSeries | null, dateRange: [string, string
   return traces;
 };
 
-const buildTraces = (series: ChartSeries[], observed: ChartSeries | null) => {
-  const forecastTraces = series.flatMap(
-    series.length === 1 ? detailedForecastTraces : comparedForecastTraces
-  );
+const buildTraces = (
+  series: ChartSeries[],
+  observed: ChartSeries | null,
+  focusedPrefix: string | null
+) => {
+  // The focused source is drawn last, so its band and median sit on top.
+  const forecastTraces =
+    series.length === 1
+      ? detailedForecastTraces(series[0])
+      : [...series]
+          .sort(
+            (a, b) =>
+              Number(a.source.prefix === focusedPrefix) - Number(b.source.prefix === focusedPrefix)
+          )
+          .flatMap((entry) => comparedForecastTraces(entry, entry.source.prefix === focusedPrefix));
 
   const dates = [...forecastTraces, ...observedTraces(observed, null)]
     .flatMap((trace) => (trace.x as string[] | undefined) ?? [])
@@ -233,17 +251,27 @@ type WaterSupplyChartProps = {
   series: ChartSeries[];
   /** The series whose observations to plot, if any. */
   observed: ChartSeries | null;
+  /** When comparing, the source whose band is shown, by prefix; null for none. */
+  focusedPrefix: string | null;
+  /** Called with a source's prefix when its legend entry is clicked. */
+  onSourceClick: (prefix: string) => void;
 };
 
 /**
  * How a window's volume forecast changed over the season: forecasts by issue
  * date as exceedance bands, with the observed total and volume to date. One
- * source is drawn in full detail; several are each reduced to their 10–90%
- * band and median, in their own color.
+ * source is drawn in full detail; several are each reduced to their median, in
+ * their own color, with the 10–90% band of the focused one.
  */
-export const WaterSupplyChart = ({ series, observed }: WaterSupplyChartProps) => {
+export const WaterSupplyChart = ({
+  series,
+  observed,
+  focusedPrefix,
+  onSourceClick,
+}: WaterSupplyChartProps) => {
   const plotRef = useRef<HTMLDivElement>(null);
   usePlotResize(plotRef);
+  const handleSourceClick = useEffectEvent((prefix: string) => onSourceClick(prefix));
 
   useEffect(() => {
     const element = plotRef.current;
@@ -255,13 +283,34 @@ export const WaterSupplyChart = ({ series, observed }: WaterSupplyChartProps) =>
       yaxis: { title: { text: 'Volume (KAF)' }, rangemode: 'tozero', tickformat: ',.0f' },
     });
 
+    const sourcePrefixes = new Set<string>(series.map(({ source }) => source.prefix));
+    // A source's legend entry focuses it instead of hiding it; the panel's
+    // source chips decide which sources are shown. Other entries toggle as usual.
+    const onLegendClick = (event: Plotly.LegendClickEvent) => {
+      const group = (event.data[event.curveNumber] as Partial<Plotly.PlotData>).legendgroup;
+      if (series.length < 2 || !group || !sourcePrefixes.has(group)) return true;
+      handleSourceClick(group);
+      return false;
+    };
+
+    let active = true;
     Plotly.react(
       element,
-      buildTraces(series, observed),
+      buildTraces(series, observed, focusedPrefix),
       layout,
       plotConfig({ displayModeBar: 'hover' })
-    ).catch((error) => console.error('WaterSupplyChart: Failed to render plot', error));
-  }, [series, observed]);
+    )
+      .then((plot) => {
+        if (!active) return;
+        plot.removeAllListeners('plotly_legendclick');
+        plot.on('plotly_legendclick', onLegendClick);
+      })
+      .catch((error) => console.error('WaterSupplyChart: Failed to render plot', error));
+
+    return () => {
+      active = false;
+    };
+  }, [series, observed, focusedPrefix]);
 
   // Release Plotly's listeners and DOM when the chart goes away.
   useEffect(() => {
