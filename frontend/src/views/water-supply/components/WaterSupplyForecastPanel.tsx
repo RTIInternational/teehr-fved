@@ -51,11 +51,13 @@ export const WaterSupplyForecastPanel = ({
   const [requestedWindow, setWindow] = useState<string | null>(null);
 
   const source = sources.find(({ prefix }) => prefix === requestedSource) ?? sources[0];
-  const { windows, firstWaterYear, isLoading, error } = useWaterSupplyForecasts(
+  const selectedSources = source ? [source] : [];
+  const { bySource, firstWaterYear, isLoading, error } = useWaterSupplyForecasts(
     locationId,
-    source,
+    selectedSources,
     waterYear
   );
+  const windows = bySource[0]?.windows ?? [];
   const waterYearData = useMemo(
     () =>
       waterYearOptions(firstWaterYear).map((year) => ({
