@@ -8,7 +8,7 @@ import { LocationSearch } from '@/views/components/LocationSearch';
 import { MapDataDock } from '@/views/components/MapDataDock';
 import { MapViewLayout } from '@/views/components/MapViewLayout';
 
-import { LocationSources } from './components/LocationSources';
+import { WaterSupplyForecastPanel } from './components/WaterSupplyForecastPanel';
 import { WaterSupplyMapLayers } from './components/WaterSupplyMapLayers';
 import { ActionTypes, useDashboard } from './DashboardContext';
 import { DashboardProvider } from './DashboardProvider';
@@ -110,7 +110,13 @@ const WaterSupplyContent = () => {
                     value: 'forecasts',
                     label: 'Forecasts',
                     icon: <IconChartLine size={16} />,
-                    content: <LocationSources sourceIds={sourceIds} />,
+                    content: (
+                      <WaterSupplyForecastPanel
+                        key={selectedLocation.primary_location_id}
+                        locationId={selectedLocation.primary_location_id}
+                        sourceIds={sourceIds}
+                      />
+                    ),
                   },
                 ]
               : []

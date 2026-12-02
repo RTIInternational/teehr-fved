@@ -29,7 +29,3 @@ const sourcePrefix = (locationId: string) => locationId.split('-', 1)[0];
 /** The source a location ID belongs to, e.g. 'cnrfc-FOLC1' -> CNRFC. */
 export const getSource = (locationId: string): WaterSupplySource | undefined =>
   WATER_SUPPLY_SOURCES.find((source) => source.prefix === sourcePrefix(locationId));
-
-/** Display label for a source location ID, e.g. 'cnrfc-FOLC1' -> 'CNRFC'. */
-export const getSourceLabel = (sourceLocationId: string) =>
-  getSource(sourceLocationId)?.label ?? sourcePrefix(sourceLocationId).toUpperCase();
