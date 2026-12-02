@@ -1,0 +1,4 @@
+.wordmark {
+  /* Trim the line box to the capitals so they center on the seal (where supported). */
+  text-box: trim-both cap alphabetic;
+}

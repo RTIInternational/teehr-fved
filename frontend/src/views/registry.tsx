@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 
 import { SnowView } from '@/views/snow/SnowView';
 import { StreamflowView } from '@/views/streamflow/StreamflowView';
+import { WaterSupplyView } from '@/views/water-supply/WaterSupplyView';
 
 export type RegisteredView = {
   id: string;
@@ -34,7 +35,7 @@ export const newViews: RegisteredView[] = [
   {
     id: 'water-supply',
     label: 'Water Supply',
-    path: '/water-supply',
+    path: '/map/water-supply',
     description:
       'Seasonal water supply forecast visualization and evaluation using real-time and historical data.',
     features: [
@@ -43,8 +44,7 @@ export const newViews: RegisteredView[] = [
       'Probabilistic forecast verification',
     ],
     icon: IconBucket,
-    disabled: true,
-    statusLabel: 'Coming Soon',
+    component: WaterSupplyView,
   },
   {
     id: 'colorado-river',
@@ -69,7 +69,7 @@ export const newViews: RegisteredView[] = [
       'Interactive maps and visualizations for exploring snow conditions and related environmental datasets.',
     features: [
       'Multi-source SWE data',
-      'Interactive maps and timeseries',
+      'Interactive maps and time series',
       'Custom basin-level analysis',
     ],
     icon: IconSnowflake,

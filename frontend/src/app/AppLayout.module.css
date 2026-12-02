@@ -11,3 +11,8 @@
   inset-inline-end: 0;
   inset-inline-start: var(--app-shell-navbar-offset, 0rem);
 }
+
+/* A shadow instead of Mantine's 1px border, which shows as a seam beside the map. */
+.navbar {
+  box-shadow: var(--mantine-shadow-sm);
+}

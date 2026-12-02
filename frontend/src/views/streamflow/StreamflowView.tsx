@@ -1,5 +1,11 @@
 import { Alert } from '@mantine/core';
-import { IconAlertTriangle, IconInfoCircle, IconMapPin } from '@tabler/icons-react';
+import {
+  IconAlertTriangle,
+  IconChartLine,
+  IconInfoCircle,
+  IconMapPin,
+  IconTable,
+} from '@tabler/icons-react';
 import { useCallback, useMemo } from 'react';
 
 import { useMap } from '@/core/map';
@@ -9,10 +15,10 @@ import MapLegend from '@/shared/components/MapLegend';
 import TimeseriesComponent from '@/shared/components/TimeseriesComponent';
 import { useMetricLocations } from '@/shared/queries/metrics';
 import type { MapLocation } from '@/shared/types/locations';
+import { LocationSearch } from '@/views/components/LocationSearch';
 import { MapDataDock } from '@/views/components/MapDataDock';
 import { MapViewLayout } from '@/views/components/MapViewLayout';
 
-import { LocationSearch } from './components/LocationSearch';
 import { StreamflowMapLayers } from './components/StreamflowMapLayers';
 import TimeseriesControls from './components/TimeseriesControls';
 import { ActionTypes, useDashboard } from './DashboardContext';
@@ -150,12 +156,12 @@ const StreamflowContent = () => {
                   {
                     value: 'timeseries',
                     label: 'Time Series',
+                    icon: <IconChartLine size={16} />,
                     content: (
                       <TimeseriesComponent
                         key={selectedLocation.primary_location_id}
                         state={state}
                         Controls={TimeseriesControls}
-                        initialViewMode="plot"
                         autoRequestFilters={autoRequestFilters}
                         controlsProps={{
                           table: TABLES[0],
@@ -170,6 +176,7 @@ const StreamflowContent = () => {
                   {
                     value: 'metrics',
                     label: 'Metrics',
+                    icon: <IconTable size={16} />,
                     content: (
                       <LocationMetrics
                         key={selectedLocation.primary_location_id}
