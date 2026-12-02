@@ -68,6 +68,19 @@ def initialize_evaluation(
     return ev
 
 
+def get_secondary_location_ids(ev: teehr.Evaluation, prefix: str) -> list[str]:
+    """Source IDs in location crosswalks, without their source prefix."""
+    if ev.location_crosswalks.to_sdf() is None:
+        raise ValueError(
+            "The location_crosswalks table does not exist. "
+            "Apply the warehouse migrations before running this flow."
+        )
+    df = ev.location_crosswalks.filter(
+        {"column": "secondary_location_id", "operator": "like", "value": f"{prefix}-%"}
+    ).to_pandas()
+    return sorted(set(df["secondary_location_id"].str.split("-", n=1).str[1]))
+
+
 @task(cache_policy=NO_CACHE)
 def table_exists(
     ev: teehr.Evaluation,

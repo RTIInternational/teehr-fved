@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import shutil
 from uuid import uuid4
 
 from prefect import flow, get_run_logger, task
@@ -79,6 +80,8 @@ def run_wsf_inference(
     attempt = str(uuid4())
     run_dir = cache / "runs" / str(run.id) / attempt
     run_dir.mkdir(parents=True, exist_ok=True)
+    # Archive the site season windows so the warehouse ingest can format outputs from S3 alone.
+    shutil.copyfile(wsf.model_metadata_path(solution), run_dir / "metadata.csv")
     destination = f"{output_uri.rstrip('/')}/{solution}/{issue.isoformat()}/{run.id}/{attempt}"
     record = {
         "solution": solution, "issue_date": issue.isoformat(), "sites": selected,

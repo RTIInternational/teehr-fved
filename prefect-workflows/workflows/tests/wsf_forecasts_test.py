@@ -264,11 +264,11 @@ def test_wsf_deployments_and_schedule(filename):
         assert schedule["timezone"] == "UTC"
         assert schedule["active"] is False
         cursor = croniter(schedule["cron"], datetime(2026, 1, 1, tzinfo=timezone.utc))
-        dates = [cursor.get_next(datetime) for _ in range(29)]
-        assert [(stamp.month, stamp.day, stamp.hour) for stamp in dates[:28]] == [
-            (month, day, 8) for month in range(1, 8) for day in (1, 8, 15, 22)
+        dates = [cursor.get_next(datetime) for _ in range(21)]
+        assert [(stamp.month, stamp.day, stamp.hour) for stamp in dates[:20]] == [
+            (month, day, 8) for month in range(1, 6) for day in (1, 8, 15, 22)
         ]
-        assert dates[28].year == 2027
+        assert dates[20].year == 2027
 
 
 def test_secret_loader_manifest_matches_script():

@@ -168,7 +168,7 @@ deployments:
           WSF_ASSETS_S3_URI: "{{ $WSF_ASSETS_S3_URI }}"
           WSF_OUTPUT_S3_URI: "{{ $WSF_OUTPUT_S3_URI }}"
     schedule: &wsf_schedule
-      cron: "0 8 1,8,15,22 1-7 *"
+      cron: "0 8 1,8,15,22 1-5 *"
       timezone: UTC
       active: false
 
@@ -194,6 +194,26 @@ deployments:
       collision_strategy: CANCEL_NEW
     work_pool: *wsf_work_pool
     schedule: *wsf_schedule
+
+  - name: ingest-wsfr-forecasts
+    entrypoint: workflows/ingests/wsfr_forecasts.py:ingest_wsfr_forecasts
+    description: Upsert archived WSFR inference forecasts for crosswalked sites from S3 into the warehouse
+    parameters: {"temp_dir_path": *temp_dir_path}
+    concurrency_limit:
+      limit: 1
+      collision_strategy: CANCEL_NEW
+    work_pool:
+      name: kubernetes-pool
+      job_variables:
+        <<: [*work_pool_job_variables_base, *work_pool_resources_medium]
+        env:
+          <<: *work_pool_env
+          WSF_OUTPUT_S3_URI: "{{ $WSF_OUTPUT_S3_URI }}"
+    # Runs after the 08:00 inference runs (3 h timeout); the lookback retries recent issues.
+    schedule:
+      cron: "30 11 1,8,15,22 1-5 *"
+      timezone: UTC
+      active: false
 
   # Workflows that are configured for the remote cluster
   - name: ingest-usgs-streamflow-obs

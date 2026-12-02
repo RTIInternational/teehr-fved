@@ -164,3 +164,41 @@ later runs fetch only new data. 1st place `run` takes ~4 min.
 | 3rd: `_partial3of9` | ERA5-Land / SEAS5.1 not yet published, or `~/.cdsapirc` missing / licences not accepted |
 | 3rd: CDS request stuck | Normal queueing (minutes to an hour on a fresh root); wait or rerun |
 | `patch: command not found` during `build` | Install GNU `patch` (`apt install patch`) |
+
+## 8. Prefect warehouse loading
+
+`workflows/models/wsf_forecasts.py:run_wsf_inference` only runs the models and
+archives native outputs to S3. A separate flow,
+`workflows/ingests/wsfr_forecasts.py:ingest_wsfr_forecasts` (deployment
+`ingest-wsfr-forecasts`), runs on the TEEHR image and upserts archived forecasts
+into TEEHR `secondary_timeseries`. Inference therefore needs no TEEHR, Java or
+Spark, and forecasts can be reloaded from S3 without rerunning the models.
+
+For each solution and issue date the ingest reads
+`$WSF_OUTPUT_S3_URI/<solution>/<issue_date>/<flow_run_id>/<attempt>/`, selects
+the latest `run.json` with `status: succeeded`, and revalidates its
+`forecast.csv`. The inference flow archives the model's `metadata.csv` in each
+run directory; the ingest reads site season windows from that copy, so the
+TEEHR image needs no `wsfr_inference` files. Runs archived without
+`metadata.csv` are skipped. Pass `issue_dates` to (re)load specific issues; otherwise it
+scans issue dates (1st, 8th, 15th, 22nd, Jan–Jul) in the `num_lookback_days`
+(default 14) before `end_date` (default: the scheduled/current UTC date). The
+schedules run January–May on issue days: inference at 08:00 UTC and this ingest
+at 11:30 UTC.
+
+Create `location_crosswalks` entries whose `secondary_location_id` is
+`wsfr-<site_id>` and whose `primary_location_id` is the corresponding FVED
+location. For example, `wsfr-american_river_folsom_lake`. Only crosswalked
+output sites are loaded; other sites remain in the S3 archive only.
+Missing configurations, seasonal variables and the `m^3` unit are registered
+by the flow. No locations or crosswalks are created automatically.
+
+Each solution uses its own configuration: `wsfr_oshbocker_1st_forecast`,
+`wsfr_ckua_2nd_forecast` or `wsfr_rasyidstat_3rd_forecast`. Each CSV row becomes
+three warehouse rows: `volume_10` -> `p90`, `volume_50` -> `p50` and
+`volume_90` -> `p10`, converting percentiles to exceedance probabilities.
+Volumes are converted from KAF to cubic meters. The variable and `value_time`
+come from the site's seasonal window; `reference_time` is the issue date.
+All dates use midnight UTC. Model versions remain in the native CSV and run
+manifest. Writes use `upsert`, so reruns replace existing values for the same
+configuration, site, issue, season and member.

@@ -26,6 +26,15 @@ MODEL_PACKAGES = {
 }
 MODEL_PYTHON = os.environ.get("WSF_MODEL_PYTHON") or sys.executable
 QUANTILES = (10, 50, 90)
+LOCATION_ID_PREFIX = "wsfr"
+CONFIGURATION_NAMES = {
+    solution: f"wsfr_{solution}_forecast" for solution in MODEL_PACKAGES
+}
+KAF_TO_CUBIC_METERS = 1000 * 1233.48184
+SECONDARY_COLUMNS = [
+    "reference_time", "value_time", "value", "variable_name",
+    "configuration_name", "unit_name", "location_id", "member",
+]
 
 
 def resolve_issue_date(
@@ -56,9 +65,17 @@ def model_directory(solution: str) -> Path:
     return INFERENCE_DIR / solution
 
 
-def read_model_sites(solution: str) -> dict[str, dict]:
+def model_metadata_path(solution: str) -> Path:
     relative = "static/raw/metadata.csv" if solution == "rasyidstat_3rd" else "static/metadata.csv"
-    with (model_directory(solution) / relative).open(newline="") as handle:
+    return model_directory(solution) / relative
+
+
+def read_model_sites(solution: str) -> dict[str, dict]:
+    return read_site_metadata(model_metadata_path(solution))
+
+
+def read_site_metadata(path: Path) -> dict[str, dict]:
+    with Path(path).open(newline="") as handle:
         records = list(csv.DictReader(handle))
     mapping = {}
     for record in records:
@@ -265,3 +282,49 @@ def validate_forecast(path: Path, issue: date, sites: list[str], strict: bool = 
         raise ValueError("Forecast quantiles are not ordered")
     frame[values.columns] = values
     return frame
+
+
+def format_warehouse_forecasts(
+    frame, solution: str, warehouse_site_ids: list[str], metadata: dict[str, dict]
+):
+    """Format validated seasonal quantiles for crosswalked WSFR sites.
+
+    ``metadata`` maps site_id to its season window (see ``read_site_metadata``).
+    Issue dates and season starts use midnight UTC. Model percentiles become
+    exceedance members: volume_10 -> p90, volume_90 -> p10.
+    """
+    import pandas as pd
+
+    selected = frame.loc[frame["site_id"].isin(warehouse_site_ids)].copy()
+    if selected.empty:
+        return pd.DataFrame(columns=SECONDARY_COLUMNS)
+
+    selected["reference_time"] = pd.to_datetime(selected["issue_date"], utc=True)
+    selected["value_time"] = [
+        pd.Timestamp(
+            year=reference_time.year,
+            month=metadata[site]["season_start_month"],
+            day=1,
+            tz="UTC",
+        )
+        for site, reference_time in zip(selected["site_id"], selected["reference_time"])
+    ]
+    selected["variable_name"] = [
+        f"volume_{metadata[site]['season_start_month']:02d}"
+        f"{metadata[site]['season_end_month']:02d}_sum"
+        for site in selected["site_id"]
+    ]
+    selected["configuration_name"] = CONFIGURATION_NAMES[solution]
+    selected["unit_name"] = "m^3"
+    selected["location_id"] = LOCATION_ID_PREFIX + "-" + selected["site_id"]
+    formatted = selected.melt(
+        id_vars=[column for column in SECONDARY_COLUMNS if column not in ("value", "member")],
+        value_vars=[f"volume_{quantile}" for quantile in QUANTILES],
+        var_name="member",
+        value_name="value",
+    )
+    formatted["member"] = formatted["member"].map({
+        f"volume_{quantile}": f"p{100 - quantile}" for quantile in QUANTILES
+    })
+    formatted["value"] = formatted["value"] * KAF_TO_CUBIC_METERS
+    return formatted[SECONDARY_COLUMNS]
