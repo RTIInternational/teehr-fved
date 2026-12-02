@@ -35,10 +35,14 @@ const sanitizeProperties = (
 /**
  * Drops features MapLibre can't render and clamps numeric properties, without
  * mutating the query cache's data. Ported from the legacy MapComponent.
+ *
+ * @param metricName Property whose clamped values are reported, if any.
+ * @param label Names the data in the console warning, e.g. the view's name.
  */
 export const sanitizeLocationFeatures = (
   collection: FeatureCollection<Point>,
-  metricName: MapMetric | undefined
+  metricName: MapMetric | undefined,
+  label = 'Map'
 ): FeatureCollection<Point> => {
   const valid: Feature<Point>[] = [];
   const invalid: InvalidFeature[] = [];
@@ -73,7 +77,7 @@ export const sanitizeLocationFeatures = (
   });
 
   if (invalid.length > 0 || clamped.length > 0) {
-    console.warn('Streamflow: location data validation results', {
+    console.warn(`${label}: location data validation results`, {
       totalFeatures: collection.features.length,
       validFeatures: valid.length,
       invalidDetails: invalid.map(({ index, reason }) => ({ index, reason })),

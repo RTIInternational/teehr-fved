@@ -7,7 +7,7 @@ import type { MapLocation } from '@/shared/types/locations';
 import type { MapMetric } from '@/shared/types/maps';
 import { getMetricColorExpression, getMetricLabel, isLngLatTuple } from '@/shared/utils/mapMetrics';
 
-import { sanitizeLocationFeatures, toMapLocation } from '../utils/locationFeatures';
+import { sanitizeLocationFeatures, toMapLocation } from '@/shared/utils/locationFeatures';
 
 const SOURCE_ID = 'streamflow-locations';
 const LAYER_ID = 'streamflow-locations';
