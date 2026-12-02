@@ -1,12 +1,12 @@
-import { skipToken, useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
-import { getLocationIdAliases } from '@/shared/api/crosswalks';
+import { locationIdAliasesQueryOptions } from '@/shared/queries/crosswalks';
 import {
-  getEarliestSecondaryValueTime,
-  getPrimaryTimeseries,
-  getSecondaryTimeseries,
-} from '@/shared/api/timeseries';
+  earliestSecondaryValueTimeQueryOptions,
+  primaryTimeseriesQueryOptions,
+  secondaryTimeseriesQueryOptions,
+} from '@/shared/queries/timeseries';
 
 import { WATER_SUPPLY_SOURCES, getSource, type WaterSupplySource } from '../sources';
 import {
@@ -47,60 +47,43 @@ export const useWaterSupplyForecasts = (
 ) => {
   // The first water year with forecasts bounds the years worth offering.
   const firstForecasts = useQueries({
-    queries: sources.map((source) => ({
-      queryKey: ['waterSupplyFirstForecast', locationId, source.forecastConfiguration],
-      queryFn: () => getEarliestSecondaryValueTime(locationId, source.forecastConfiguration),
-    })),
+    queries: sources.map((source) =>
+      earliestSecondaryValueTimeQueryOptions(locationId, source.forecastConfiguration)
+    ),
     combine: combineResults,
   });
 
-  const aliases = useQuery({
-    queryKey: ['locationIdAliases', locationId],
-    queryFn: () => getLocationIdAliases({ locationIds: [locationId] }),
-  });
+  const aliases = useQuery(locationIdAliasesQueryOptions([locationId]));
 
+  const forecastRange = waterYearRange(waterYear);
   const forecasts = useQueries({
-    queries: sources.map((source) => ({
-      queryKey: ['waterSupplyForecasts', locationId, source.forecastConfiguration, waterYear],
-      queryFn: () => {
-        const { start, end } = waterYearRange(waterYear);
-        return getSecondaryTimeseries(locationId, {
-          configuration: source.forecastConfiguration,
-          start_date: start,
-          end_date: end,
-        });
-      },
-    })),
+    queries: sources.map((source) =>
+      secondaryTimeseriesQueryOptions(locationId, {
+        configuration: source.forecastConfiguration,
+        start_date: forecastRange.start,
+        end_date: forecastRange.end,
+      })
+    ),
     combine: combineResults,
   });
 
+  const observationRange = waterYearObservationRange(waterYear);
   const observations = useQueries({
-    queries: sources.map((source) => {
-      const observedLocationIds = aliases.data && [
-        locationId,
-        ...aliases.data
-          .map((alias) => alias.location_id_alias)
-          .filter((alias) => getSource(alias) === source),
-      ];
-      return {
-        queryKey: [
-          'waterSupplyObservations',
-          observedLocationIds,
-          source.observedConfiguration,
-          waterYear,
+    queries: sources.map((source) =>
+      primaryTimeseriesQueryOptions(
+        aliases.data && [
+          locationId,
+          ...aliases.data
+            .map((alias) => alias.location_id_alias)
+            .filter((alias) => getSource(alias) === source),
         ],
-        queryFn: observedLocationIds
-          ? () => {
-              const { start, end } = waterYearObservationRange(waterYear);
-              return getPrimaryTimeseries(observedLocationIds, {
-                configuration: source.observedConfiguration,
-                start_date: start,
-                end_date: end,
-              });
-            }
-          : skipToken,
-      };
-    }),
+        {
+          configuration: source.observedConfiguration,
+          start_date: observationRange.start,
+          end_date: observationRange.end,
+        }
+      )
+    ),
     combine: combineResults,
   });
 
