@@ -173,7 +173,7 @@ export const WaterSupplyForecastPanel = ({
   return (
     <div className={styles.panel}>
       <Group gap="xs" wrap="wrap" className={styles.toolbar}>
-        {sources.length > 1 && (
+        {sources.length > 0 && (
           <Chip.Group
             multiple
             value={selectedSources.map(({ prefix }) => prefix)}
