@@ -63,13 +63,15 @@ export const formatDatetimeInterval = (startDate?: string, endDate?: string) => 
   return `${start}/${end}`;
 };
 
-// Get primary timeseries (simple JSON array format)
+// Get primary timeseries (simple JSON array format) for one or more location IDs.
+// Primary timeseries are stored under the ID they were loaded with, which may
+// be a location ID alias, so pass the aliases to include them.
 export const getPrimaryTimeseries = async (
-  primaryLocationId: string,
+  primaryLocationId: string | string[],
   filters: PrimaryTimeseriesRequestFilters = {}
 ) => {
   const params = new URLSearchParams();
-  params.append('primary_location_id', primaryLocationId);
+  [primaryLocationId].flat().forEach((id) => params.append('primary_location_id', id));
 
   // Use ISO 8601 datetime interval
   const datetime = formatDatetimeInterval(filters.start_date, filters.end_date);
