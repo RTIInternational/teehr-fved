@@ -30,8 +30,8 @@ from workflows.utils.common_utils import (
 )
 
 LOCATION_ID_PREFIX = "nrcs"
-FORECAST_CONFIGURATION_NAME = "nrcs_forecast"
-OBSERVED_CONFIGURATION_NAME = "nrcs_observed"
+FORECAST_CONFIGURATION_NAME = "nrcs_adjusted_forecast"
+OBSERVED_CONFIGURATION_NAME = "nrcs_adjusted_observed"
 
 
 def _water_year_to_dates(water_year: int) -> tuple[str, str]:
@@ -65,7 +65,9 @@ def _process_location(
     
     # Identify unique full forecast periods for this location
     periods = nrcs_utils._identify_forecast_periods_per_location(forecast_df)
-    location_periods = periods.get(location_id, [])
+    # Normalize location_id to match format in forecast_df (with "nrcs-" prefix)
+    normalized_location_id = location_id if location_id.startswith("nrcs-") else f"nrcs-{location_id}"
+    location_periods = periods.get(normalized_location_id, [])
     
     if not location_periods:
         logger.warning(f"⚠️ No forecast periods identified for {location_id}")
