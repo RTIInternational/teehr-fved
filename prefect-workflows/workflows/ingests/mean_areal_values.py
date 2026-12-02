@@ -1,142 +1,79 @@
-"""Calculate mean areal values of location polygons from an Icechunk grid using pixel coverage weights."""
-import contextlib
-import functools
-import time
+"""Calculate mean areal values of location polygons from a grid using pixel coverage weights.
+
+``calculate_mean_areal_values`` reads one of our Icechunk repos; flows for outside grids (e.g. AORC, dynamical.org)
+open theirs and call ``prepare_mean_areal`` and ``mean_areal_for_grid`` the same way.
+
+A run splits the grid's written steps into segments along its append axis (``teehr_icechunk.zonal``) and runs them
+in this run or as ``process-gridded-segment`` child runs (``max_child_runs``). A segment reads its blocks in worker
+processes and stages them as Parquet under ``temp_dir_path``; this run loads each finished segment into the
+warehouse and removes it. Spark is only used here, to read the weights and load the staged values: in local mode,
+or on executors (``start_spark_cluster``) for long backfills.
+"""
+import logging
+import shutil
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
 import rioxarray  # noqa: F401
 import xarray as xr
-import zarr
 from prefect import flow, task, get_run_logger
 from prefect.cache_policies import NO_CACHE
-from scipy import sparse
-from teehr import Configuration, Evaluation, Unit, Variable
-from teehr.fetching.const import UNIT_NAME
-from teehr.fetching.nwm.grid_utils import build_weights_matrix, weighted_average_from_matrix
-from teehr.fetching.utils import grid_window_memory
-from teehr.utils.concurrency import resolve_budget, resolve_cpu_workers, run_concurrent_map
+from prefect.runtime import flow_run
+from teehr import Configuration, Evaluation
+from teehr.evaluation.write import AUDIT_COLUMNS
+from teehr_icechunk import zonal
+from teehr_icechunk.grid_spec import GridSpec, open_grid_dataset, read_grid_spec
+from teehr_icechunk.mean_areal_kernel import GridWeights
+from teehr_icechunk.mean_areal_plan import area_weights, written_forecast_steps, written_steps
+from teehr_icechunk.prefect import runner
+from teehr_icechunk.repo_const import MEMBER
+from teehr_icechunk.segments import Segment, SegmentResult, raise_failed
+from teehr_icechunk.weights import build_weights_matrix
 
-from utils import time_grid as tg
-from utils.grid_spec import open_grid_dataset, read_grid_spec
-from workflows.utils.repo_const import LEAD_TIME, MEMBER, STATUS_COORD
 from workflows.utils.time_utils import to_naive_utc
 from workflows.utils.common_utils import initialize_evaluation
-from workflows.models.ingest_gridded_data_input import VARIABLE_AND_UNIT_MAPPER
 from workflows.models.mean_areal_inputs import MeanArealValuesInput
+from workflows.utils.teehr_mapping import TeehrMapping, lead_variable_names, mapping_from_attrs, resolve_teehr_mapping
 from pixel_coverage_weights import (
-    WEIGHTS_TABLE_NAME, get_readonly_repo_store, resolve_grid_name, write_dataframe_to_warehouse
+    ARROW_CONFIGS, WEIGHTS_TABLE_NAME, get_readonly_repo_store, like_prefix, resolve_grid_name,
+    write_dataframe_to_warehouse,
 )
+from process_gridded_segment import CHILD_DEPLOYMENT
+
+# Show the package's progress in the run logs: PREFECT_LOGGING_EXTRA_LOGGERS attaches Prefect's handlers,
+# not a level, so the logger would otherwise inherit the root's WARNING
+logging.getLogger("teehr_icechunk").setLevel(logging.INFO)
+
+# This module's child-run stage (process-gridded-segment imports it to run a segment)
+STAGE = "mean_areal_values"
 
 
-def _written_steps(da: xr.DataArray, args: MeanArealValuesInput) -> xr.DataArray:
-    """Grid steps that hold data (time-grid slots not yet written are skipped), within start_dt..end_dt."""
-    dim = args.append_dim
-    if STATUS_COORD in da.coords:
-        da = da.isel({dim: da[STATUS_COORD].values != tg.UNWRITTEN})
-    start = to_naive_utc(args.start_dt) if args.start_dt is not None else None
-    end = to_naive_utc(args.end_dt) if args.end_dt is not None else None
-    return da.sel({dim: slice(start, end)})
+def _window(args: MeanArealValuesInput) -> tuple:
+    """The run's start_dt and end_dt as naive UTC (None when unset)."""
+    return tuple(to_naive_utc(t) if t is not None else None for t in (args.start_dt, args.end_dt))
 
 
-def _written_forecast_steps(da: xr.DataArray, args: MeanArealValuesInput, fixed: dict) -> pd.MultiIndex:
-    """Forecast steps that hold data, for cycles within start_dt..end_dt.
+def replace_filters(args: MeanArealValuesInput, variable_names: list[str], steps: pd.Index) -> list[dict]:
+    """The rows one write replaces: this configuration, its variables and location layer, over the write's steps.
 
-    Steps not yet written, and those the source never publishes (``NOT_EXPECTED``), are skipped.
+    Every row the write produces matches them. Unit and member are left out on purpose: a rerun must also remove
+    rows written in an earlier unit, or for members it no longer produces.
     """
-    dim = args.append_dim
-    step_dims = (dim, *fixed)
-    steps = pd.MultiIndex.from_product([da[d].to_index() for d in step_dims], names=step_dims)
-    keep = np.ones(len(steps), bool)
-    if STATUS_COORD in da.coords:
-        keep &= da[STATUS_COORD].transpose(*step_dims).values.reshape(-1) >= 0
-    cycles = steps.get_level_values(dim)
-    if args.start_dt is not None:
-        keep &= cycles >= to_naive_utc(args.start_dt)
-    if args.end_dt is not None:
-        keep &= cycles <= to_naive_utc(args.end_dt)
-    return steps[keep]
-
-
-def _step_columns(steps: pd.Index, dim: str) -> dict[str, np.ndarray]:
-    """Timeseries columns of each step: its value_time, and a forecast's reference_time and member."""
-    if not isinstance(steps, pd.MultiIndex):
-        return {"value_time": steps.values}
-    cycles = steps.get_level_values(dim)
-    columns = {
-        "value_time": (cycles + pd.to_timedelta(steps.get_level_values(LEAD_TIME), unit="h")).values,
-        "reference_time": cycles.values,
-    }
-    if MEMBER in steps.names:
-        # teehr's member is a string
-        columns["member"] = steps.get_level_values(MEMBER).astype(str).values
-    return columns
-
-
-def _area_weights(weights_df: pd.DataFrame, da: xr.DataArray, y_dim: str) -> pd.Series:
-    """Coverage fractions scaled by pixel area on geographic grids, whose pixels shrink with latitude."""
-    if da.rio.crs is None:
-        raise ValueError("The grid has no CRS.")
-    weights = weights_df["fraction_covered"].astype("float64")
-    if da.rio.crs.is_geographic:
-        weights = weights * np.cos(np.deg2rad(da[y_dim].values[weights_df["row"].to_numpy()]))
-    return weights
-
-
-def _mean_areal_batch(
-    batch: pd.Index,
-    da: xr.DataArray,
-    args: MeanArealValuesInput,
-    window: tuple[int, int, int, int],
-    rows: np.ndarray,
-    cols: np.ndarray,
-    matrix: sparse.csr_matrix,
-    location_ids: np.ndarray,
-    fixed: dict | None = None,
-) -> pd.DataFrame:
-    """Mean areal values of one batch of steps, as long rows without NaN values.
-
-    A forecast batch (``fixed`` axes) is read one rectangle of steps at a time, and its maps are
-    stacked into one step axis for the weights product.
-    """
-    y0, y1, x0, x1 = window
-    dim = args.append_dim
-    blocks = tg.step_blocks(batch, fixed) if fixed else [batch]
-    # Read the bounding window through xarray, so fill values decode to NaN
-    reads = [
-        da.sel(tg.block_selection(block, dim))
-        .isel({args.y_dim: slice(y0, y1), args.x_dim: slice(x0, x1)})
-        .transpose(dim, *(fixed or {}), args.y_dim, args.x_dim)
-        .values.reshape(-1, y1 - y0, x1 - x0)
-        for block in blocks
+    if isinstance(steps, pd.MultiIndex):
+        time_column, times = "reference_time", steps.get_level_values(args.append_dim)
+    else:
+        time_column, times = "value_time", steps
+    return [
+        {"column": "configuration_name", "operator": "=", "value": args.configuration_name},
+        {"column": "variable_name", "operator": "in", "value": variable_names},
+        {"column": "location_id", "operator": "like", "value": like_prefix(args.location_id_prefix)},
+        {"column": time_column, "operator": ">=", "value": pd.Timestamp(times.min())},
+        {"column": time_column, "operator": "<=", "value": pd.Timestamp(times.max())},
     ]
-    # One block (always for analysis) is used as read; concatenating would copy the batch
-    values = reads[0] if len(reads) == 1 else np.concatenate(reads)
-    steps = blocks[0].append(blocks[1:])
-    means = weighted_average_from_matrix(matrix, values[:, rows - y0, cols - x0], args.min_valid_coverage)
-    df = pd.DataFrame({
-        **{name: np.repeat(column, location_ids.size) for name, column in _step_columns(steps, dim).items()},
-        "location_id": np.tile(location_ids, len(steps)),
-        "value": means.ravel(),
-    })
-    return df.dropna(subset=["value"])
-
-
-@task(cache_policy=NO_CACHE, timeout_seconds=60 * 30, retries=2)
-def compute_batch_group(batches: list[pd.DatetimeIndex], workers: int, batch_kwargs: dict) -> pd.DataFrame:
-    """Mean areal values of a group of batches, read concurrently."""
-    logger = get_run_logger()
-    started = time.perf_counter()
-    frames = run_concurrent_map(
-        functools.partial(_mean_areal_batch, **batch_kwargs), batches, max_workers=workers
-    )
-    df = pd.concat(frames, ignore_index=True)
-    n_steps = sum(len(batch) for batch in batches)
-    logger.info(
-        f"Computed {n_steps} step(s) through {batches[-1][-1]} in {time.perf_counter() - started:.1f}s "
-        f"({len(df)} rows)."
-    )
-    return df
 
 
 @task(cache_policy=NO_CACHE, timeout_seconds=60 * 10)
@@ -150,7 +87,7 @@ def read_weights_from_warehouse(
     df = (
         ev.table(WEIGHTS_TABLE_NAME)
         .filter([
-            {"column": "location_id", "operator": "like", "value": f"{location_id_prefix}-%"},
+            {"column": "location_id", "operator": "like", "value": like_prefix(location_id_prefix)},
             {"column": "grid_name", "operator": "=", "value": grid_name},
         ])
         .to_sdf()
@@ -167,29 +104,41 @@ def read_weights_from_warehouse(
 
 
 @task(cache_policy=NO_CACHE, timeout_seconds=60 * 10)
+def check_locations(ev: Evaluation, args: MeanArealValuesInput, location_ids: np.ndarray):
+    """Every weighted location must exist where we write, since timeseries writes skip foreign-key validation."""
+    locations = ev.table("locations", namespace_name=args.namespace_name, catalog_name=args.catalog_name)
+    known = {
+        row["id"] for row in locations.filter(
+            filters=[{"column": "id", "operator": "like", "value": like_prefix(args.location_id_prefix)}]
+        ).to_sdf().select("id").collect()
+    }
+    missing = set(location_ids) - known
+    if missing:
+        raise ValueError(
+            f"{len(missing)} weighted location(s) aren't in the locations table, e.g. {sorted(missing)[:5]}."
+        )
+
+
+@task(cache_policy=NO_CACHE, timeout_seconds=60 * 10)
 def register_domain_values(
     ev: Evaluation,
     args: MeanArealValuesInput,
-    variable_long_name: str,
-    unit_name: str,
+    mapping: TeehrMapping,
 ):
-    """Add the configuration, variable and unit to the warehouse if they don't exist."""
+    """Add the configuration, variables and unit to the warehouse if they don't exist."""
     logger = get_run_logger()
     timeseries_type = "primary" if args.timeseries_table_name == "primary_timeseries" else "secondary"
-    unit_long_name = next(
-        (unit["long_name"] for unit in VARIABLE_AND_UNIT_MAPPER[UNIT_NAME].values() if unit["name"] == unit_name),
-        unit_name
+    configuration = Configuration(
+        name=args.configuration_name,
+        timeseries_type=timeseries_type,
+        description=f"Mean areal values from the {args.configuration_name} grid",
     )
-    entries = {
-        "configurations": Configuration(
-            name=args.configuration_name,
-            timeseries_type=timeseries_type,
-            description=f"Mean areal values from the {args.configuration_name} grid",
-        ),
-        "variables": Variable(name=args.grid_variable_name, long_name=variable_long_name),
-        "units": Unit(name=unit_name, long_name=unit_long_name),
-    }
-    for table_name, entry in entries.items():
+    entries = [
+        ("configurations", configuration),
+        *(("variables", variable) for variable in mapping.variables),
+        ("units", mapping.unit),
+    ]
+    for table_name, entry in entries:
         table = ev.table(table_name, namespace_name=args.namespace_name, catalog_name=args.catalog_name)
         exists = not table.filter(
             {"column": "name", "operator": "=", "value": entry.name}
@@ -211,6 +160,205 @@ def register_location_crosswalks(ev: Evaluation, args: MeanArealValuesInput, loc
     )
 
 
+# The load's sorted write has ~1 GB of shuffle per 8-cycle GEFS segment; smaller partitions than Spark's 64 MB
+# default give enough tasks to keep every core busy
+LOAD_CONFIGS = {"spark.sql.adaptive.advisoryPartitionSizeInBytes": "32m"}
+
+
+def mean_areal_evaluation(args: MeanArealValuesInput) -> Evaluation:
+    """An evaluation to read the weights and load the staged values: Spark in local mode, or executors with
+    ``start_spark_cluster`` (the load's sorted write is CPU-bound and scales with cores)."""
+    return initialize_evaluation(
+        temp_dir_path=args.temp_dir_path,
+        start_spark_cluster=args.start_spark_cluster,
+        executor_instances=args.executor_instances,
+        executor_cores=args.executor_cores,
+        executor_memory=args.executor_memory,
+        update_configs={**ARROW_CONFIGS, **LOAD_CONFIGS},
+    )
+
+
+def _write(ev: Evaluation, data, args: MeanArealValuesInput, variable_names: list[str], steps: pd.Index):
+    """Write one segment's rows with the flow's write mode."""
+    write_dataframe_to_warehouse(
+        ev=ev,
+        dataframe=data,
+        table_name=args.timeseries_table_name,
+        write_mode=args.write_mode,
+        catalog_name=args.catalog_name,
+        namespace_name=args.namespace_name,
+        replace_filters=(
+            replace_filters(args, variable_names, steps) if args.write_mode == "replace_where" else None
+        ),
+    )
+
+
+def resolve_mapping(grid_da: xr.DataArray, args: MeanArealValuesInput,
+                    mapping: TeehrMapping | None = None) -> TeehrMapping:
+    """The teehr variable, unit and conversion of the grid variable: ``mapping`` for outside grids, else the
+    ``teehr:*`` attributes our repos carry, as the run's arguments override them."""
+    return resolve_teehr_mapping(args, mapping or mapping_from_attrs(grid_da.attrs), grid_da.attrs)
+
+
+@dataclass(frozen=True)
+class MeanArealTarget:
+    """What a run writes, and where its segments stage: the teehr variable and unit, and the staging directory
+    holding the weights and the output schema."""
+
+    mapping: TeehrMapping
+    staging_dir: str
+    n_locations: int
+    n_pixels: int
+
+
+def _output_schema(ev: Evaluation, args: MeanArealValuesInput) -> pa.Schema:
+    """The timeseries table's columns as Arrow, so staged files load without conversion."""
+    from pyspark.sql.pandas.types import to_arrow_schema
+    from pyspark.sql.types import StructType
+
+    catalog = args.catalog_name or ev.active_catalog.catalog_name
+    namespace = args.namespace_name or ev.active_catalog.namespace_name
+    table_schema = ev.spark.table(f"{catalog}.{namespace}.{args.timeseries_table_name}").schema
+    return to_arrow_schema(StructType([field for field in table_schema if field.name not in AUDIT_COLUMNS]))
+
+
+def prepare_mean_areal(ev: Evaluation, grid_da: xr.DataArray, args: MeanArealValuesInput,
+                       grid_name: str, mapping: TeehrMapping | None = None) -> MeanArealTarget:
+    """Register the domain values and stage the weights and output schema, once per run (shared by every grid
+    read, e.g. each year). The caller removes ``staging_dir`` when the run is done.
+
+    ``grid_da`` is any lazily opened variable of the grid; its latitudes and attributes are used. ``mapping`` names
+    it the teehr way, for outside grids; our repos carry theirs as ``teehr:*`` attributes.
+    """
+    mapping = resolve_mapping(grid_da, args, mapping)
+    if MEMBER in grid_da.dims and args.timeseries_table_name == "primary_timeseries":
+        raise ValueError("Ensemble members have no column in primary_timeseries; write them to secondary_timeseries.")
+    weights_df = read_weights_from_warehouse(ev=ev, location_id_prefix=args.location_id_prefix, grid_name=grid_name)
+    weights_df["weight"] = area_weights(weights_df, grid_da, args.y_dim)
+    matrix, rows, cols, location_ids = build_weights_matrix(weights_df)
+    weights = GridWeights(matrix.tocsc(), rows, cols, location_ids)
+    check_locations(ev=ev, args=args, location_ids=weights.location_ids)
+    # Only after the checks: registering skips existing names, so a wrong entry would stick
+    register_domain_values(ev=ev, args=args, mapping=mapping)
+    register_location_crosswalks(ev=ev, args=args, location_ids=weights.location_ids)
+
+    # One directory per run on the shared volume, so child runs on other pods see it
+    staging_dir = Path(args.temp_dir_path, "mean-areal", str(flow_run.get_id() or uuid.uuid4().hex))
+    staging_dir.mkdir(parents=True, exist_ok=True)
+    zonal.save_weights(staging_dir / zonal.WEIGHTS_FILE, weights)
+    zonal.save_schema(staging_dir / zonal.SCHEMA_FILE, _output_schema(ev, args))
+    return MeanArealTarget(mapping, str(staging_dir), weights.location_ids.size, weights.rows.size)
+
+
+def zonal_work(grid_da: xr.DataArray, spec: GridSpec, args: MeanArealValuesInput, mapping: TeehrMapping,
+               staging_dir: str, stage: str, start=None, end=None) -> zonal.ZonalWork | None:
+    """The work on the grid's written steps from ``start`` to ``end`` (naive UTC); None when none are written.
+
+    Built the same way in the parent, over the run's window, and in each child, over its segment.
+    """
+    fixed = {d: grid_da[d].values for d in spec.fixed_dims}
+    lead_names = None
+    if fixed:
+        written = written_forecast_steps(grid_da, args.append_dim, fixed, start, end)
+        if mapping.variable is None:
+            # Named by the interval each lead covers; leads covering none (lead 0) are skipped
+            lead_dim = list(fixed)[-1]
+            lead_names = lead_variable_names(fixed[lead_dim], mapping, grid_da.attrs)
+            written = written[written.get_level_values(lead_dim).isin(list(lead_names))]
+    elif mapping.variable is None:
+        raise ValueError(f"'{args.grid_variable_name}' is named by forecast step interval, but the grid has no leads.")
+    else:
+        written = written_steps(grid_da, args.append_dim, start, end)[args.append_dim].to_index()
+    if len(written) == 0:
+        return None
+    constants = {"configuration_name": args.configuration_name, "unit_name": mapping.unit.name}
+    if mapping.variable is not None:
+        constants["variable_name"] = mapping.variable.name
+    return zonal.ZonalWork(
+        grid_da, written, args.append_dim, fixed, args.y_dim, args.x_dim, staging_dir, args.task_memory_gb,
+        lead_names=lead_names,
+        kernel_kwargs={"min_coverage": args.min_valid_coverage, "scale": mapping.scale, "offset": mapping.offset,
+                       "constants": constants},
+        child_parameters={"stage": stage, "args": args.model_dump(mode="json"), "staging_dir": staging_dir},
+    )
+
+
+def mean_areal_for_grid(ev: Evaluation, grid_da: xr.DataArray, spec: GridSpec, args: MeanArealValuesInput,
+                        target: MeanArealTarget, stage: str = STAGE):
+    """Mean areal values of a lazily opened grid variable, written to the warehouse segment by segment.
+
+    ``grid_da`` has CF-decoded values, a CRS and the spec's dims; ``args.append_dim`` must be the spec's. ``stage``
+    names the flow module whose ``run_mean_areal_segment`` reopens the grid in a child run.
+    """
+    logger = get_run_logger()
+    work = zonal_work(grid_da, spec, args, target.mapping, target.staging_dir, stage, *_window(args))
+    if work is None:
+        logger.info("No written grid steps in the requested window.")
+        return
+    segments = zonal.plan_zonal_segments(grid_da, work.written, args.append_dim, args.segment_steps)
+    logger.info(
+        f"Computing {len(work.written)} step(s) for {target.n_locations} location(s) from {target.n_pixels} "
+        f"pixel(s) in {len(segments)} segment(s)."
+    )
+    variable_names = [variable.name for variable in target.mapping.variables]
+
+    def load(result: SegmentResult):
+        try:
+            if result.error is None:
+                _load_segment(ev, args, variable_names, work, result.segment)
+        finally:
+            zonal.remove_segment(target.staging_dir, result.segment)
+
+    raise_failed(runner(args, CHILD_DEPLOYMENT).run(work, segments, on_done=load))
+
+
+def _load_segment(ev: Evaluation, args: MeanArealValuesInput, variable_names: list[str], work: zonal.ZonalWork,
+                  segment: Segment):
+    """Load a finished segment's staged values into the warehouse, replacing its steps' rows."""
+    logger = get_run_logger()
+    path = zonal.segment_dir(work.staging_dir, segment)
+    steps = segment.select(work.written, args.append_dim)
+    if not any(path.glob("*.parquet")):
+        logger.info(f"Segment {segment.start} to {segment.end} has no values to load.")
+        return
+    _write(ev, ev.spark.read.parquet(str(path)), args, variable_names, steps)
+    logger.info(f"Loaded segment {segment.start} to {segment.end} ({len(steps)} step(s)).")
+
+
+def compute_segment(grid_da: xr.DataArray, spec: GridSpec, args: MeanArealValuesInput, mapping: TeehrMapping,
+                    segment: dict, staging_dir: str, stage: str):
+    """A child run's work: one segment of the run's window, staged for the parent to load."""
+    segment = Segment.from_dict(segment)
+    start, end = _window(args)
+    start = segment.start if start is None else max(start, segment.start)
+    end = segment.end if end is None else min(end, segment.end)
+    work = zonal_work(grid_da, spec, args, mapping, staging_dir, stage, start, end)
+    if work is not None:
+        work(segment)
+
+
+def open_repo_grid(args: MeanArealValuesInput) -> tuple[xr.DataArray, GridSpec, str]:
+    """The run's variable of one of our repos, lazily opened, with its spec and grid name."""
+    store = get_readonly_repo_store(
+        dest_bucket=args.dest_bucket,
+        base_prefix=args.base_prefix,
+        configuration_name=args.configuration_name,
+        s3_storage_kwargs=args.s3_storage_kwargs
+    )
+    spec = read_grid_spec(store)
+    grid_da = open_grid_dataset(store, spec)[args.grid_variable_name].rio.set_spatial_dims(
+        x_dim=args.x_dim, y_dim=args.y_dim
+    )
+    return grid_da, spec, resolve_grid_name(store, args.grid_name, args.configuration_name)
+
+
+def run_mean_areal_segment(args: dict, segment: dict, staging_dir: str):
+    """Run one segment in a child run (``process-gridded-segment``)."""
+    args = MeanArealValuesInput.model_validate(args)
+    grid_da, spec, _ = open_repo_grid(args)
+    compute_segment(grid_da, spec, args, resolve_mapping(grid_da, args), segment, staging_dir, STAGE)
+
+
 @flow(
     name="calculate-mean-areal-values",
     description="Calculate mean areal values for a given grid and polygon layer."
@@ -223,113 +371,14 @@ def calculate_mean_areal_values(args: MeanArealValuesInput):
     args : MeanArealValuesInput
         Input arguments for the flow.
     """
-    logger = get_run_logger()
-    logger.info("Starting mean areal values calculation flow.")
-
-    ev = initialize_evaluation(
-        temp_dir_path=args.temp_dir_path,
-        start_spark_cluster=args.start_spark_cluster,
-        update_configs={
-            "spark.sql.execution.arrow.pyspark.enabled": "true"
-        }
-    )
-
-    store = get_readonly_repo_store(
-        dest_bucket=args.dest_bucket,
-        base_prefix=args.base_prefix,
-        configuration_name=args.configuration_name,
-        s3_storage_kwargs=args.s3_storage_kwargs
-    )
-    weights_df = read_weights_from_warehouse(
-        ev=ev,
-        location_id_prefix=args.location_id_prefix,
-        grid_name=resolve_grid_name(store, args.grid_name, args.configuration_name)
-    )
-    spec = read_grid_spec(store)
+    get_run_logger().info("Starting mean areal values calculation flow.")
+    ev = mean_areal_evaluation(args)
+    grid_da, spec, grid_name = open_repo_grid(args)
     # The repo's own append axis, so a forecast repo needs no extra settings
     args = args.model_copy(update={"append_dim": spec.append_dim})
-    grid_da = open_grid_dataset(store, spec)[args.grid_variable_name].rio.set_spatial_dims(
-        x_dim=args.x_dim, y_dim=args.y_dim
-    )
-    fixed = {d: grid_da[d].values for d in spec.fixed_dims}
-    if MEMBER in fixed and args.timeseries_table_name == "primary_timeseries":
-        raise ValueError("Ensemble members have no column in primary_timeseries; write them to secondary_timeseries.")
-    if fixed:
-        written = _written_forecast_steps(grid_da, args, fixed)
-    else:
-        written = _written_steps(grid_da, args)[args.append_dim].to_index()
-    if len(written) == 0:
-        logger.info("No written grid steps in the requested window.")
-        return
-
-    # Ingest already stored the grid under teehr variable and unit names
-    unit_name = grid_da.attrs.get("units")
-    if unit_name is None:
-        raise ValueError(f"Grid variable '{args.grid_variable_name}' does not have a 'units' attribute.")
-    register_domain_values(
-        ev=ev,
-        args=args,
-        variable_long_name=grid_da.attrs.get("long_name", args.grid_variable_name),
-        unit_name=unit_name,
-    )
-
-    weights_df["weight"] = _area_weights(weights_df, grid_da, args.y_dim)
-    matrix, rows, cols, location_ids = build_weights_matrix(weights_df)
-    register_location_crosswalks(ev=ev, args=args, location_ids=location_ids)
-    window = (int(rows.min()), int(rows.max()) + 1, int(cols.min()), int(cols.max()) + 1)
-
-    # Shard-aligned batches, so each batch reads whole shards once
-    shard_steps = args.time_chunk_size * args.num_shard_chunks
-    if fixed:
-        batches = tg.step_batches(written, fixed, shard_steps, shard_steps)
-    else:
-        batches = tg.shard_batches(written, grid_da[args.append_dim].to_index(), shard_steps)
-    steps_per_batch = max(len(batch) for batch in batches)
-    batch_bytes = steps_per_batch * grid_window_memory(window[1] - window[0], window[3] - window[2])
-    # Zarr already reads each batch's chunks concurrently; more batches mostly add decode CPU
-    workers = resolve_budget(io=args.batch_workers or resolve_cpu_workers(), memory_per_item=batch_bytes).io
-    if args.max_read_memory_gb is not None:
-        workers = max(1, min(workers, int(args.max_read_memory_gb * 1e9 // batch_bytes)))
-    logger.info(
-        f"Computing {len(written)} step(s) for {location_ids.size} location(s) from "
-        f"{rows.size} pixel(s) in {len(batches)} batch(es), {workers} at a time."
-    )
-
-    batch_kwargs = dict(
-        da=grid_da, args=args, window=window, rows=rows, cols=cols, matrix=matrix, location_ids=location_ids,
-        fixed=fixed,
-    )
-    zarr_config = (
-        zarr.config.set({"async.concurrency": args.zarr_concurrency})
-        if args.zarr_concurrency else contextlib.nullcontext()
-    )
-    pending = []
-    with zarr_config:
-        for start in range(0, len(batches), workers):
-            group = batches[start:start + workers]
-            pending.append(compute_batch_group(batches=group, workers=workers, batch_kwargs=batch_kwargs))
-            is_last = start + workers >= len(batches)
-            if sum(len(df) for df in pending) < args.max_rows_per_write and not is_last:
-                continue
-            df = pd.concat(pending, ignore_index=True)
-            pending = []
-            if df.empty:
-                continue
-            df["configuration_name"] = args.configuration_name
-            df["variable_name"] = args.grid_variable_name
-            df["unit_name"] = unit_name
-            # Forecast batches fill these per step
-            if "reference_time" not in df:
-                df["reference_time"] = None
-            if args.timeseries_table_name != "primary_timeseries" and "member" not in df:
-                df["member"] = None
-            write_dataframe_to_warehouse(
-                ev=ev,
-                dataframe=df,
-                table_name=args.timeseries_table_name,
-                write_mode=args.write_mode,
-                catalog_name=args.catalog_name,
-                namespace_name=args.namespace_name,
-            )
-            logger.info(f"Committed mean areal values through {group[-1][-1]}.")
-    logger.info("Mean areal values calculation flow completed.")
+    target = prepare_mean_areal(ev, grid_da, args, grid_name=grid_name)
+    try:
+        mean_areal_for_grid(ev, grid_da, spec, args, target)
+    finally:
+        shutil.rmtree(target.staging_dir, ignore_errors=True)
+    get_run_logger().info("Mean areal values calculation flow completed.")

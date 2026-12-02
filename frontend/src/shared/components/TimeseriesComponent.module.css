@@ -1,0 +1,7 @@
+/* PlotlyChart sizes itself to 100% of this box. */
+.plot {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--mantine-spacing-xs);
+}

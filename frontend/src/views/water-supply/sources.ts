@@ -1,0 +1,37 @@
+import { seriesColor } from '@/shared/utils/plotColors';
+
+/**
+ * Water supply forecast sources, by the ID prefix of the locations their data
+ * is stored under: forecasts under IDs crosswalked to the site's `locations`
+ * ID, observations under its location ID aliases.
+ *
+ * Add a source here once its forecasts are ingested.
+ */
+export const WATER_SUPPLY_SOURCES = [
+  {
+    prefix: 'cnrfc',
+    label: 'CNRFC',
+    forecastConfiguration: 'cnrfc_forecast',
+    observedConfiguration: 'cnrfc_observed',
+  },
+  {
+    prefix: 'cdec',
+    label: 'CDEC',
+    forecastConfiguration: 'cdec_forecast',
+    observedConfiguration: 'cdec_observed',
+  },
+] as const;
+
+export type WaterSupplySource = (typeof WATER_SUPPLY_SOURCES)[number];
+
+export const WATER_SUPPLY_SOURCE_PREFIXES = WATER_SUPPLY_SOURCES.map(({ prefix }) => prefix);
+
+const sourcePrefix = (locationId: string) => locationId.split('-', 1)[0];
+
+/** The source a location ID belongs to, e.g. 'cnrfc-FOLC1' -> CNRFC. */
+export const getSource = (locationId: string): WaterSupplySource | undefined =>
+  WATER_SUPPLY_SOURCES.find((source) => source.prefix === sourcePrefix(locationId));
+
+/** A source's plot color, the same wherever it is drawn. */
+export const getSourceColor = (source: WaterSupplySource, opacity = 1) =>
+  seriesColor(WATER_SUPPLY_SOURCES.indexOf(source), opacity);

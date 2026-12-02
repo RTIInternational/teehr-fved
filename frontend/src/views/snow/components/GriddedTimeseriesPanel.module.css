@@ -1,0 +1,19 @@
+/* Plotly sizes itself from this container, so it must stay a plain flex child. */
+.plot {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: var(--mantine-spacing-xs);
+}
+
+.plotArea {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
+
+.notes {
+  flex: 0 0 auto;
+  margin: 0;
+  padding-bottom: var(--mantine-spacing-xs);
+}

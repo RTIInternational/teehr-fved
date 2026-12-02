@@ -1,8 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, skipToken, useQuery } from '@tanstack/react-query';
 
 import {
+  getEarliestSecondaryValueTime,
   getPrimaryTimeseries,
   getSecondaryTimeseries,
+  type PrimaryTimeseriesRequestFilters,
+  type SecondaryTimeseriesRequestFilters,
   type TimeseriesRequestFilters,
 } from '@/shared/api/timeseries';
 import { ISO_TO_DURATION_NAME, isTimestepVariable } from '@/shared/utils/durationUtils';
@@ -91,4 +94,37 @@ export const useSecondaryTimeseries = (filters?: TimeseriesRequestFilters) =>
       !!filters.primary_location_id &&
       !!filters.secondary?.configurations?.length &&
       !!filters.secondary?.variables?.length,
+  });
+
+/**
+ * Primary timeseries stored under any of `locationIds`, such as a location's
+ * ID and its aliases; skipped until the IDs are known.
+ */
+export const primaryTimeseriesQueryOptions = (
+  locationIds: string[] | undefined,
+  filters: PrimaryTimeseriesRequestFilters
+) =>
+  queryOptions({
+    queryKey: ['timeseries', 'primary', locationIds, filters],
+    queryFn: locationIds ? () => getPrimaryTimeseries(locationIds, filters) : skipToken,
+  });
+
+/** Secondary timeseries crosswalked to a primary location. */
+export const secondaryTimeseriesQueryOptions = (
+  primaryLocationId: string,
+  filters: SecondaryTimeseriesRequestFilters
+) =>
+  queryOptions({
+    queryKey: ['timeseries', 'secondary', primaryLocationId, filters],
+    queryFn: () => getSecondaryTimeseries(primaryLocationId, filters),
+  });
+
+/** The earliest secondary value time of a configuration at a primary location, or null. */
+export const earliestSecondaryValueTimeQueryOptions = (
+  primaryLocationId: string,
+  configuration: string
+) =>
+  queryOptions({
+    queryKey: ['timeseries', 'secondary', 'earliestValueTime', primaryLocationId, configuration],
+    queryFn: () => getEarliestSecondaryValueTime(primaryLocationId, configuration),
   });

@@ -1,0 +1,143 @@
+/* Hydro topographic page: a pale brand wash with faint contour lines in the dark brand color. */
+.page {
+  position: relative;
+  min-height: 100vh;
+  background: var(--mantine-color-brand-0);
+}
+
+.page::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.28;
+  /* The SVG is only a mask, so the lines take the theme's color. */
+  background-color: var(--mantine-color-brand-9);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320' viewBox='0 0 320 320'%3E%3Cg fill='none' stroke='%23000' stroke-opacity='0.20' stroke-width='1.1'%3E%3Cpath d='M0 42c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 78c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 114c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 150c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 186c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 222c44 18 91 18 136 0s92-18 138 0'/%3E%3Cpath d='M0 258c44 18 91 18 136 0s92-18 138 0'/%3E%3C/g%3E%3C/svg%3E");
+  mask-size: 320px 320px;
+  mix-blend-mode: multiply;
+}
+
+.page > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Dark brand band with an accent rule beneath it. */
+.hero {
+  padding-block: 3rem;
+  background-color: var(--mantine-color-brand-9);
+  border-bottom: 4px solid var(--mantine-color-accent-7);
+  color: var(--mantine-color-white);
+  text-align: center;
+}
+
+.heroLead {
+  font-size: clamp(1.125rem, 0.95rem + 0.9vw, 1.6rem);
+  font-weight: 300;
+  letter-spacing: 0.02em;
+  text-align: center;
+  color: var(--mantine-color-brand-0);
+}
+
+/* Heading with a short accent rule beneath it. */
+.sectionTitle {
+  color: var(--mantine-color-brand-9);
+  font-size: 1.6rem;
+  font-weight: 600;
+  margin-bottom: var(--mantine-spacing-md);
+}
+
+.sectionTitle::after {
+  content: '';
+  display: block;
+  width: 48px;
+  height: 3px;
+  margin-top: var(--mantine-spacing-xs);
+  background-color: var(--mantine-color-accent-7);
+  border-radius: 2px;
+}
+
+/* Frosted card over the contour background. */
+.card {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(2px);
+  box-shadow: 0 10px 24px rgba(16, 24, 40, 0.08);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+/* View cards stack their content so the open button sits at the bottom. */
+.viewCard {
+  display: flex;
+  flex-direction: column;
+  border-top: 3px solid var(--mantine-color-brand-8);
+}
+
+.viewButton {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.vennDiagram {
+  flex-shrink: 0;
+  width: 200px;
+  height: auto;
+}
+
+/* Bordered tile per GitHub repository. */
+.repoLink {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  color: inherit;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.repoLink:hover {
+  border-color: var(--mantine-color-brand-5);
+  background-color: var(--mantine-color-brand-0);
+}
+
+.repoIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--mantine-color-brand-9);
+}
+
+.docsLink {
+  align-items: center;
+  gap: 6px;
+}
+
+.partnerLogos {
+  flex-shrink: 0;
+}
+
+.usbrLogo {
+  display: block;
+  width: 180px;
+  height: auto;
+}
+
+.rtiLogo {
+  display: block;
+  width: 140px;
+  height: auto;
+}
+
+@media (max-width: $mantine-breakpoint-sm) {
+  .teehrIntro {
+    flex-direction: column;
+  }
+
+  .partners {
+    flex-direction: column;
+    text-align: center;
+  }
+}

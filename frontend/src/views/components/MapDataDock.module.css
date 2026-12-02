@@ -1,0 +1,90 @@
+.dock {
+  position: absolute;
+  left: var(--mantine-spacing-sm);
+  right: var(--mantine-spacing-sm);
+  bottom: var(--mantine-spacing-sm);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+}
+
+.tabs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The section tabs sit on the header's bottom rule, so the active one reads as
+   the label of the panel beneath it. */
+.header {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-lg);
+  padding: 0 var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.title,
+.controls {
+  padding-block: var(--mantine-spacing-xs);
+}
+
+/* The header draws the rule; the list's own would double it. */
+.tabList {
+  flex-wrap: nowrap;
+  align-self: flex-end;
+  margin-bottom: -1px;
+}
+
+.tabList::before {
+  display: none;
+}
+
+.title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.controls {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.body {
+  height: 40dvh;
+  min-height: 0;
+  padding: var(--mantine-spacing-xs);
+}
+
+/* Nothing below the header to separate it from. */
+.dock[data-collapsed] .header {
+  border-bottom: 0;
+}
+
+.section {
+  height: 100%;
+}
+
+.dock[data-expanded] .body {
+  height: calc(90dvh - 4.5rem);
+}
+
+/* Narrow screens: the controls drop below the title instead of squeezing it. */
+@media (max-width: $mantine-breakpoint-sm) {
+  .header {
+    flex-wrap: wrap;
+  }
+
+  /* Tabs move to their own row under the title and controls. */
+  .tabList {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  /* Leave room for the taller, two-row header. */
+  .dock[data-expanded] .body {
+    height: calc(90dvh - 7rem);
+  }
+}
