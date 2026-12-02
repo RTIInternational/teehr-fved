@@ -130,8 +130,8 @@ export type ForecastWindow = {
   observedToDate: VolumePoint[];
 };
 
-/** Windows ordered seasonal first (by start month), then the water year. */
-const compareWindows = (a: string, b: string) => {
+/** Orders windows seasonal first (by start month), then the water year. */
+export const compareWindows = (a: string, b: string) => {
   if (a === WATER_YEAR_WINDOW || b === WATER_YEAR_WINDOW) {
     return Number(a === WATER_YEAR_WINDOW) - Number(b === WATER_YEAR_WINDOW);
   }

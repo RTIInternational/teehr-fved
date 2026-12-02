@@ -3,19 +3,24 @@ import { useEffect, useRef } from 'react';
 
 import { usePlotResize } from '@/shared/hooks/usePlotResize';
 import { plotConfig, plotLayout } from '@/shared/utils/plotLayout';
-import { BRAND_COLORS } from '@/theme';
 
+import { getSourceColor, type WaterSupplySource } from '../sources';
 import { memberExceedance, type ForecastWindow, type VolumePoint } from '../utils/volumes';
 
 const OBSERVED_COLOR = '#000000';
 const MIN_MAX_COLOR = '#868e96';
 const BAND_OPACITY = [0.15, 0.3];
+/** Band opacity when sources are compared, low enough that overlaps stay readable. */
+const COMPARE_BAND_OPACITY = 0.12;
+/** Sources issuing at most this often get a marker at each issue. */
+const MARKER_MAX_ISSUES = 24;
 
-const brandRgba = (opacity: number) => {
-  const hex = BRAND_COLORS.primary;
-  const [r, g, b] = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
-  return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+export type ChartSeries = {
+  source: WaterSupplySource;
+  forecastWindow: ForecastWindow;
 };
+
+type Trace = Partial<Plotly.PlotData>;
 
 const exceedanceLabel = (member: string) => {
   if (member === 'max') return 'Max';
@@ -54,35 +59,57 @@ const memberBands = (members: string[]) => {
     }));
 };
 
-const buildTraces = ({ members, observedTotal, observedToDate }: ForecastWindow) => {
-  const traces: Partial<Plotly.PlotData>[] = [];
+type Band = ReturnType<typeof memberBands>[number];
+
+/** A band between two members: the low edge, then the high edge filled down to it. */
+const bandTraces = (
+  members: Record<string, VolumePoint[]>,
+  band: Band,
+  fillcolor: string,
+  legend: { name: string; group: string; show: boolean },
+  hoverPrefix = ''
+): Trace[] => [
+  {
+    ...line(members[band.low]),
+    type: 'scatter',
+    mode: 'lines',
+    line: { width: 0, color: fillcolor },
+    legendgroup: legend.group,
+    showlegend: false,
+    hovertemplate: hover(`${hoverPrefix}${exceedanceLabel(band.low)}`),
+  },
+  {
+    ...line(members[band.high]),
+    type: 'scatter',
+    mode: 'lines',
+    line: { width: 0, color: fillcolor },
+    fill: 'tonexty',
+    fillcolor,
+    name: legend.name,
+    legendgroup: legend.group,
+    showlegend: legend.show,
+    hovertemplate: hover(`${hoverPrefix}${exceedanceLabel(band.high)}`),
+  },
+];
+
+const medianMode = (points: VolumePoint[]) =>
+  points.length <= MARKER_MAX_ISSUES ? 'lines+markers' : 'lines';
+
+/** One source in full detail: every band, the median, min/max and any other member. */
+const detailedForecastTraces = ({ source, forecastWindow: { members } }: ChartSeries) => {
+  const traces: Trace[] = [];
   const memberNames = Object.keys(members);
   const bands = memberBands(memberNames);
   const banded = new Set(bands.flatMap(({ high, low }) => [high, low]));
 
-  bands.forEach(({ high, low, label }, index) => {
-    const fillcolor = brandRgba(BAND_OPACITY[Math.min(index, BAND_OPACITY.length - 1)]);
+  bands.forEach((band, index) => {
+    const opacity = BAND_OPACITY[Math.min(index, BAND_OPACITY.length - 1)];
     traces.push(
-      {
-        ...line(members[low]),
-        type: 'scatter',
-        mode: 'lines',
-        line: { width: 0, color: fillcolor },
-        legendgroup: label,
-        showlegend: false,
-        hovertemplate: hover(exceedanceLabel(low)),
-      },
-      {
-        ...line(members[high]),
-        type: 'scatter',
-        mode: 'lines',
-        line: { width: 0, color: fillcolor },
-        fill: 'tonexty',
-        fillcolor,
-        name: label,
-        legendgroup: label,
-        hovertemplate: hover(exceedanceLabel(high)),
-      }
+      ...bandTraces(members, band, getSourceColor(source, opacity), {
+        name: band.label,
+        group: band.label,
+        show: true,
+      })
     );
   });
 
@@ -96,7 +123,7 @@ const buildTraces = ({ members, observedTotal, observedToDate }: ForecastWindow)
       traces.push({
         ...line(members[member]),
         type: 'scatter',
-        mode: 'lines',
+        mode: isMedian ? medianMode(members[member]) : 'lines',
         name: isMedian
           ? 'Median (50% exceedance)'
           : isMinMax
@@ -105,53 +132,116 @@ const buildTraces = ({ members, observedTotal, observedToDate }: ForecastWindow)
         legendgroup: isMinMax ? 'min-max' : member,
         showlegend: !isMinMax || member === 'max' || !memberNames.includes('max'),
         line: isMedian
-          ? { color: BRAND_COLORS.primary, width: 2.5 }
+          ? { color: getSourceColor(source), width: 2.5 }
           : isMinMax
             ? { color: MIN_MAX_COLOR, width: 1, dash: 'dot' }
-            : { color: BRAND_COLORS.primary, width: 1, dash: 'dash' },
+            : { color: getSourceColor(source), width: 1, dash: 'dash' },
+        marker: { size: 5 },
         hovertemplate: hover(exceedanceLabel(member)),
       });
     });
 
+  return traces;
+};
+
+/**
+ * One of several sources, kept light: the outermost band and the median, in
+ * the source's color, as one legend entry that toggles both.
+ */
+const comparedForecastTraces = ({ source, forecastWindow: { members } }: ChartSeries) => {
+  const traces: Trace[] = [];
+  const [outerBand] = memberBands(Object.keys(members));
+  const legend = { name: source.label, group: source.prefix };
+
+  if (outerBand) {
+    traces.push(
+      ...bandTraces(
+        members,
+        outerBand,
+        getSourceColor(source, COMPARE_BAND_OPACITY),
+        // The median carries the legend entry when there is one.
+        { ...legend, show: !members.p50 },
+        `${source.label} `
+      )
+    );
+  }
+  if (members.p50) {
+    traces.push({
+      ...line(members.p50),
+      type: 'scatter',
+      mode: medianMode(members.p50),
+      name: legend.name,
+      legendgroup: legend.group,
+      line: { color: getSourceColor(source), width: 2.5 },
+      marker: { size: 5 },
+      hovertemplate: hover(`${source.label} median`),
+    });
+  }
+  return traces;
+};
+
+/** Observed volume to date and window total of the `observed` series, in black. */
+const observedTraces = (observed: ChartSeries | null, dateRange: [string, string] | null) => {
+  if (!observed) return [];
+  const {
+    source,
+    forecastWindow: { observedToDate, observedTotal },
+  } = observed;
+  const traces: Trace[] = [];
   if (observedToDate.length > 0) {
     traces.push({
       ...line(observedToDate),
       type: 'scatter',
       mode: 'lines+markers',
-      name: 'Observed to date',
+      name: `Observed to date (${source.label})`,
       line: { color: OBSERVED_COLOR, width: 2 },
       marker: { size: 6 },
-      hovertemplate: hover('Observed to date'),
+      hovertemplate: hover(`Observed to date (${source.label})`),
     });
   }
-
-  if (observedTotal !== null) {
-    const dates = traces.flatMap((trace) => (trace.x as string[]) ?? []).sort();
-    if (dates.length > 0) {
-      traces.push({
-        x: [dates[0], dates[dates.length - 1]],
-        y: [observedTotal, observedTotal],
-        type: 'scatter',
-        mode: 'lines',
-        name: 'Observed total',
-        line: { color: OBSERVED_COLOR, width: 1.5, dash: 'dash' },
-        hovertemplate: hover('Observed total'),
-      });
-    }
+  // The total is a horizontal line across everything else on the chart.
+  if (observedTotal !== null && dateRange) {
+    traces.push({
+      x: dateRange,
+      y: [observedTotal, observedTotal],
+      type: 'scatter',
+      mode: 'lines',
+      name: `Observed total (${source.label})`,
+      line: { color: OBSERVED_COLOR, width: 1.5, dash: 'dash' },
+      hovertemplate: hover(`Observed total (${source.label})`),
+    });
   }
-
   return traces;
 };
 
+const buildTraces = (series: ChartSeries[], observed: ChartSeries | null) => {
+  const forecastTraces = series.flatMap(
+    series.length === 1 ? detailedForecastTraces : comparedForecastTraces
+  );
+
+  const dates = [...forecastTraces, ...observedTraces(observed, null)]
+    .flatMap((trace) => (trace.x as string[] | undefined) ?? [])
+    .sort();
+  const dateRange: [string, string] | null =
+    dates.length > 0 ? [dates[0], dates[dates.length - 1]] : null;
+
+  return [...forecastTraces, ...observedTraces(observed, dateRange)];
+};
+
 type WaterSupplyChartProps = {
-  forecastWindow: ForecastWindow;
+  /** The forecasts to plot: one source in full detail, or several compared. */
+  series: ChartSeries[];
+  /** The series whose observations to plot, if any. */
+  observed: ChartSeries | null;
 };
 
 /**
  * How a window's volume forecast changed over the season: forecasts by issue
- * date as exceedance bands, with the observed total and volume to date.
+ * date as exceedance bands, with the observed total and volume to date. One
+ * source is drawn in full detail; several are each reduced to their 10–90%
+ * band and median, in their own color.
  */
-export const WaterSupplyChart = ({ forecastWindow }: WaterSupplyChartProps) => {
+export const WaterSupplyChart = ({ series, observed }: WaterSupplyChartProps) => {
   const plotRef = useRef<HTMLDivElement>(null);
   usePlotResize(plotRef);
 
@@ -167,11 +257,11 @@ export const WaterSupplyChart = ({ forecastWindow }: WaterSupplyChartProps) => {
 
     Plotly.react(
       element,
-      buildTraces(forecastWindow),
+      buildTraces(series, observed),
       layout,
       plotConfig({ displayModeBar: 'hover' })
     ).catch((error) => console.error('WaterSupplyChart: Failed to render plot', error));
-  }, [forecastWindow]);
+  }, [series, observed]);
 
   // Release Plotly's listeners and DOM when the chart goes away.
   useEffect(() => {

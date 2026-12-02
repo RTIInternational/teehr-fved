@@ -1,11 +1,11 @@
-import { Alert, Group, Loader, SegmentedControl, Select, Stack, Text } from '@mantine/core';
+import { Alert, Chip, Group, Loader, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { IconAlertTriangle, IconDatabaseOff } from '@tabler/icons-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { useWaterSupplyForecasts } from '../hooks/useWaterSupplyForecasts';
 import { WATER_SUPPLY_SOURCES, getSource } from '../sources';
-import { defaultWaterYear, waterYearOptions } from '../utils/volumes';
-import { WaterSupplyChart } from './WaterSupplyChart';
+import { compareWindows, defaultWaterYear, waterYearOptions } from '../utils/volumes';
+import { WaterSupplyChart, type ChartSeries } from './WaterSupplyChart';
 
 import styles from './WaterSupplyForecastPanel.module.css';
 
@@ -31,6 +31,11 @@ const PanelMessage = ({
   </Stack>
 );
 
+const listLabels = (labels: string[]) =>
+  labels.length <= 1
+    ? (labels[0] ?? '')
+    : `${labels.slice(0, -1).join(', ')} or ${labels[labels.length - 1]}`;
+
 type WaterSupplyForecastPanelProps = {
   /** The site's `locations` ID. */
   locationId: string;
@@ -38,7 +43,11 @@ type WaterSupplyForecastPanelProps = {
   sourceIds: string[];
 };
 
-/** A site's volume forecasts for one source, window and water year. */
+/**
+ * A site's volume forecasts for one window and water year, from every source
+ * by default. One selected source is plotted in full detail; several are
+ * compared, with one source's observations.
+ */
 export const WaterSupplyForecastPanel = ({
   locationId,
   sourceIds,
@@ -46,18 +55,19 @@ export const WaterSupplyForecastPanel = ({
   const sources = WATER_SUPPLY_SOURCES.filter((source) =>
     sourceIds.some((id) => getSource(id) === source)
   );
-  const [requestedSource, setSource] = useState<string | null>(null);
+  // Null until the user picks: every source.
+  const [pickedPrefixes, setPickedPrefixes] = useState<string[] | null>(null);
   const [waterYear, setWaterYear] = useState(defaultWaterYear);
   const [requestedWindow, setWindow] = useState<string | null>(null);
 
-  const source = sources.find(({ prefix }) => prefix === requestedSource) ?? sources[0];
-  const selectedSources = source ? [source] : [];
+  const selectedSources = sources.filter(
+    ({ prefix }) => pickedPrefixes === null || pickedPrefixes.includes(prefix)
+  );
   const { bySource, firstWaterYear, isLoading, error } = useWaterSupplyForecasts(
     locationId,
     selectedSources,
     waterYear
   );
-  const windows = bySource[0]?.windows ?? [];
   const waterYearData = useMemo(
     () =>
       waterYearOptions(firstWaterYear).map((year) => ({
@@ -66,11 +76,36 @@ export const WaterSupplyForecastPanel = ({
       })),
     [firstWaterYear]
   );
-  // Windows vary by source and year; keep the chosen one where it exists.
-  const forecastWindow = windows.find((entry) => entry.window === requestedWindow) ?? windows[0];
+
+  // Every window any selected source has; keep the chosen one where it exists.
+  const windowLabels = new Map(
+    bySource.flatMap(({ windows }) => windows.map((entry) => [entry.window, entry.label] as const))
+  );
+  const windowKeys = [...windowLabels.keys()].sort(compareWindows);
+  const windowKey =
+    requestedWindow && windowLabels.has(requestedWindow) ? requestedWindow : windowKeys[0];
+
+  const series: ChartSeries[] = bySource.flatMap(({ source, windows }) => {
+    const forecastWindow = windows.find((entry) => entry.window === windowKey);
+    return forecastWindow ? [{ source, forecastWindow }] : [];
+  });
+  const missingLabels = bySource
+    .filter(({ source }) => !series.some((entry) => entry.source === source))
+    .map(({ source }) => source.label);
+  // Sources' observations barely differ, so plot one: the first source's that has any.
+  const observed =
+    series.find(
+      ({ forecastWindow }) =>
+        forecastWindow.observedTotal !== null || forecastWindow.observedToDate.length > 0
+    ) ?? null;
+
+  const handleSourcesChange = (prefixes: string[]) => {
+    // Keep at least one source.
+    if (prefixes.length > 0) setPickedPrefixes(prefixes);
+  };
 
   let body: ReactNode;
-  if (!source) {
+  if (sources.length === 0) {
     body = (
       <PanelMessage
         icon={<IconDatabaseOff size={32} stroke={1.5} color="var(--mantine-color-dimmed)" />}
@@ -94,23 +129,27 @@ export const WaterSupplyForecastPanel = ({
         </Text>
       </Stack>
     );
-  } else if (!forecastWindow) {
+  } else if (series.length === 0) {
     body = (
       <PanelMessage
         icon={<IconDatabaseOff size={32} stroke={1.5} color="var(--mantine-color-dimmed)" />}
         title="No Forecasts"
       >
-        No {source.label} forecasts for water year {waterYear}. Try another water year.
+        No {listLabels(selectedSources.map(({ label }) => label))} forecasts for water year{' '}
+        {waterYear}. Try another water year.
       </PanelMessage>
     );
   } else {
     body = (
       <>
         <div className={styles.plot}>
-          <WaterSupplyChart forecastWindow={forecastWindow} />
+          <WaterSupplyChart series={series} observed={observed} />
         </div>
         <Text size="xs" c="dimmed" className={styles.caption}>
+          {series.length > 1 && 'Shaded bands span 10–90% exceedance and lines are medians. '}
           Exceedance is the chance the volume is exceeded: 10% exceedance is the wetter outcome.
+          {missingLabels.length > 0 &&
+            ` No ${windowLabels.get(windowKey)} forecast from ${listLabels(missingLabels)}.`}
         </Text>
       </>
     );
@@ -120,20 +159,26 @@ export const WaterSupplyForecastPanel = ({
     <div className={styles.panel}>
       <Group gap="xs" wrap="wrap" className={styles.toolbar}>
         {sources.length > 1 && (
-          <SegmentedControl
-            size="xs"
-            aria-label="Forecast source"
-            data={sources.map(({ prefix, label }) => ({ value: prefix, label }))}
-            value={source?.prefix}
-            onChange={setSource}
-          />
+          <Chip.Group
+            multiple
+            value={selectedSources.map(({ prefix }) => prefix)}
+            onChange={handleSourcesChange}
+          >
+            <Group gap={4} wrap="nowrap">
+              {sources.map(({ prefix, label }) => (
+                <Chip key={prefix} value={prefix} size="xs">
+                  {label}
+                </Chip>
+              ))}
+            </Group>
+          </Chip.Group>
         )}
-        {windows.length > 0 && (
+        {windowKeys.length > 0 && (
           <SegmentedControl
             size="xs"
             aria-label="Forecast window"
-            data={windows.map((entry) => ({ value: entry.window, label: entry.label }))}
-            value={forecastWindow?.window}
+            data={windowKeys.map((key) => ({ value: key, label: windowLabels.get(key) ?? key }))}
+            value={windowKey}
             onChange={setWindow}
           />
         )}
