@@ -4,8 +4,7 @@ import type { Feature, FeatureCollection, Point } from 'geojson';
 import { useMemo, useState } from 'react';
 
 import type { MapLocation } from '@/shared/types/locations';
-
-import { toMapLocation } from '../utils/locationFeatures';
+import { toMapLocation } from '@/shared/utils/locationFeatures';
 
 const MAX_RESULTS = 15;
 
