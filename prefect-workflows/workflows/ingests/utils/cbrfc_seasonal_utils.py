@@ -7,6 +7,7 @@ water supply forecasts and observations for use in the Prefect workflow.
 import logging
 import re
 from datetime import datetime
+from typing import Tuple
 
 import pandas as pd
 import requests
@@ -24,6 +25,7 @@ CBRFC_SEASONAL_WSUP_URL = "https://www.cbrfc.noaa.gov/wsup/graph/esptxt.py"
 SIM_CONFIGURATION_NAME = "cbrfc_unregulated_official_forecast"
 OBS_CONFIGURATION_NAME = "cbrfc_unregulated_observed"
 SEASONAL_WSUP_UNIT_NAME = "m^3"
+KAF_TO_CUBIC_METERS = 1000 * 1233.48184
 OBS_RAW_KEY = "Obs"
 
 # Schema column management
