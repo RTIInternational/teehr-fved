@@ -13,17 +13,23 @@ from prefect.cache_policies import NO_CACHE
 from prefect.context import get_run_context
 
 from teehr import Configuration, Unit, Variable
-from teehr.fetching.utils import write_timeseries_parquet_file
 from teehr.utils.utils import remove_dir_if_exists
 from workflows.models import wsf_utils as wsf
+from workflows.ingests.utils import water_supply_utils
+from workflows.ingests.utils.water_supply_utils import SECONDARY_COLUMNS
 from workflows.utils.common_utils import (
     get_secondary_location_ids,
     initialize_evaluation,
-    load_to_warehouse,
 )
 
 LOOKBACK_DAYS = 14
 ISSUE_DAYS = (1, 8, 15, 22)
+LOCATION_ID_PREFIX = "wsfr"
+CONFIGURATION_NAMES = {
+    solution: f"wsfr_{solution}_forecast" for solution in wsf.MODEL_PACKAGES
+}
+KAF_TO_CUBIC_METERS = 1000 * water_supply_utils.AF_TO_CUBIC_METERS
+UNIT_NAME = "m^3"
 
 
 def output_store(uri: str):
@@ -39,6 +45,47 @@ def output_store(uri: str):
 def candidate_issue_dates(end: date, num_lookback_days: int) -> list[date]:
     days = (end - timedelta(days=offset) for offset in range(num_lookback_days + 1))
     return sorted(day for day in days if day.day in ISSUE_DAYS and 1 <= day.month <= 7)
+
+
+def format_warehouse_forecasts(
+    frame: pd.DataFrame,
+    solution: str,
+    warehouse_site_ids: list[str],
+    metadata: dict[str, dict],
+) -> pd.DataFrame:
+    """Format archived seasonal quantiles for crosswalked WSFR sites."""
+    selected = frame.loc[frame["site_id"].isin(warehouse_site_ids)].copy()
+    if selected.empty:
+        return pd.DataFrame(columns=SECONDARY_COLUMNS)
+
+    selected["reference_time"] = pd.to_datetime(selected["issue_date"], utc=True)
+    selected["variable_name"] = [
+        f"volume_{metadata[site]['season_start_month']:02d}"
+        f"{metadata[site]['season_end_month']:02d}_sum"
+        for site in selected["site_id"]
+    ]
+    selected["value_time"] = [
+        water_supply_utils.window_months(
+            variable_name, water_supply_utils.water_year(reference_time)
+        )[0].tz_localize("UTC")
+        for variable_name, reference_time in zip(
+            selected["variable_name"], selected["reference_time"]
+        )
+    ]
+    selected["configuration_name"] = CONFIGURATION_NAMES[solution]
+    selected["unit_name"] = UNIT_NAME
+    selected["location_id"] = LOCATION_ID_PREFIX + "-" + selected["site_id"]
+    formatted = selected.melt(
+        id_vars=[column for column in SECONDARY_COLUMNS if column not in ("value", "member")],
+        value_vars=[f"volume_{quantile}" for quantile in wsf.QUANTILES],
+        var_name="member",
+        value_name="value",
+    )
+    formatted["member"] = formatted["member"].map({
+        f"volume_{quantile}": f"p{100 - quantile}" for quantile in wsf.QUANTILES
+    })
+    formatted["value"] *= KAF_TO_CUBIC_METERS
+    return formatted[SECONDARY_COLUMNS]
 
 
 @task(cache_policy=NO_CACHE)
@@ -77,11 +124,11 @@ def register_domains(ev, formatted: pd.DataFrame) -> None:
     entries = [
         *[
             (ev.configurations, Configuration(
-                name=wsf.CONFIGURATION_NAMES[solution],
+                name=CONFIGURATION_NAMES[solution],
                 timeseries_type="secondary",
                 description=f"WSFR {solution} seasonal water supply volume forecasts",
             ))
-            for solution, name in wsf.CONFIGURATION_NAMES.items()
+            for solution, name in CONFIGURATION_NAMES.items()
             if name in set(formatted["configuration_name"])
         ],
         (ev.units, Unit(name="m^3", long_name="Cubic Meter")),
@@ -156,14 +203,14 @@ def ingest_wsfr_forecasts(
         update_configs={"spark.sql.shuffle.partitions": "4"},
     )
     try:
-        warehouse_sites = get_secondary_location_ids(ev, wsf.LOCATION_ID_PREFIX)
+        warehouse_sites = get_secondary_location_ids(ev, LOCATION_ID_PREFIX)
         output_sites = set().union(*(set(frame["site_id"]) for frame, _ in frames.values()))
         skipped_sites = sorted(output_sites - set(warehouse_sites))
         if skipped_sites:
             logger.warning("Keeping unmapped WSFR sites in the S3 archive only: %s", skipped_sites)
         formatted = pd.concat(
             [
-                wsf.format_warehouse_forecasts(frame, solution, warehouse_sites, metadata)
+                format_warehouse_forecasts(frame, solution, warehouse_sites, metadata)
                 for (solution, _), (frame, metadata) in frames.items()
             ],
             ignore_index=True,
@@ -178,20 +225,14 @@ def ingest_wsfr_forecasts(
             return {**summary, "status": "skipped"}
 
         register_domains(ev, formatted)
-        table_dir = work_dir / "secondary_timeseries"
-        table_dir.mkdir(parents=True, exist_ok=True)
-        write_timeseries_parquet_file(
-            filepath=table_dir / "forecast.parquet",
-            overwrite_output=True,
-            data=formatted,
-            timeseries_type="secondary",
-        )
-        load_to_warehouse(
-            ev=ev,
-            in_path=table_dir,
-            table_name="secondary_timeseries",
-            write_mode="upsert",
-        )
+        water_years = formatted["reference_time"].map(water_supply_utils.water_year)
+        for water_year, year_frame in formatted.groupby(water_years):
+            water_supply_utils.cache_water_year(
+                work_dir,
+                water_year,
+                {"secondary_timeseries": year_frame},
+            )
+        water_supply_utils.load_cached_timeseries(ev, work_dir)
         logger.info("Upserted %s WSFR forecast rows", len(formatted))
         return {**summary, "status": "succeeded"}
     finally:
