@@ -1,7 +1,8 @@
 import { Alert, Group, Loader, SegmentedControl, Stack, Text } from '@mantine/core';
 import { IconAlertTriangle, IconChartLine, IconDatabaseOff, IconTable } from '@tabler/icons-react';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
+import { ActionTypes, useDashboard, type MetricsViewMode } from '../DashboardContext';
 import { resolveWindow, useSourceSelection } from '../hooks/useSourceSelection';
 import { useWaterSupplyMetrics } from '../hooks/useWaterSupplyMetrics';
 import { FEW_WATER_YEARS, METRICS, type MetricKey } from '../utils/metrics';
@@ -12,9 +13,7 @@ import { WaterSupplyMetricsTable } from './WaterSupplyMetricsTable';
 
 import styles from './WaterSupplyMetricsPanel.module.css';
 
-type ViewMode = 'chart' | 'table';
-
-const viewOption = (value: ViewMode, icon: ReactNode, label: string) => ({
+const viewOption = (value: MetricsViewMode, icon: ReactNode, label: string) => ({
   value,
   label: (
     <Group gap={6} wrap="nowrap">
@@ -61,8 +60,9 @@ export const WaterSupplyMetricsPanel = ({
 }: WaterSupplyMetricsPanelProps) => {
   const { sources, selectedSources, setSourcePrefixes, requestedWindow, setWindow } =
     useSourceSelection(sourceIds);
-  const [metricKey, setMetricKey] = useState<MetricKey>('kge');
-  const [viewMode, setViewMode] = useState<ViewMode>('chart');
+  // Kept in the dashboard, so the metric and view survive selecting another location.
+  const { state, dispatch } = useDashboard();
+  const { metricKey, metricsViewMode: viewMode } = state;
   const metric = METRICS.find(({ key }) => key === metricKey) ?? METRICS[0];
 
   const { bySource, isLoading, error } = useWaterSupplyMetrics(locationId);
@@ -161,14 +161,18 @@ export const WaterSupplyMetricsPanel = ({
           aria-label="Metric"
           data={METRIC_OPTIONS}
           value={metricKey}
-          onChange={(value) => setMetricKey(value as MetricKey)}
+          onChange={(value) =>
+            dispatch({ type: ActionTypes.SET_METRIC, payload: value as MetricKey })
+          }
         />
         <SegmentedControl
           size="xs"
           aria-label="Metrics view"
           data={VIEW_OPTIONS}
           value={viewMode}
-          onChange={(value) => setViewMode(value as ViewMode)}
+          onChange={(value) =>
+            dispatch({ type: ActionTypes.SET_METRICS_VIEW_MODE, payload: value as MetricsViewMode })
+          }
           className={styles.viewToggle}
         />
       </Group>

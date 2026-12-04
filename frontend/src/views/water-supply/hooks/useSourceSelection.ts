@@ -5,7 +5,9 @@ import { WATER_SUPPLY_SOURCES, getSource } from '../sources';
 
 /**
  * The selected location's sources and the user's source and window picks,
- * shared by its forecasts and metrics so both show the same selection.
+ * shared by its forecasts and metrics so both show the same selection. Picks
+ * carry over to other locations; one with none of the picked sources shows
+ * all of its own.
  *
  * @param sourceIds Forecast location IDs crosswalked to the site; they decide its sources.
  */
@@ -16,9 +18,8 @@ export const useSourceSelection = (sourceIds: string[]) => {
   const sources = WATER_SUPPLY_SOURCES.filter((source) =>
     sourceIds.some((id) => getSource(id) === source)
   );
-  const selectedSources = sources.filter(
-    ({ prefix }) => sourcePrefixes === null || sourcePrefixes.includes(prefix)
-  );
+  const pickedSources = sources.filter(({ prefix }) => sourcePrefixes?.includes(prefix));
+  const selectedSources = pickedSources.length > 0 ? pickedSources : sources;
 
   const setSourcePrefixes = useCallback(
     (prefixes: string[]) => {
