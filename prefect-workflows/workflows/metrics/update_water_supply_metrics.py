@@ -44,6 +44,17 @@ WATER_SUPPLY_METRICS_GROUPBY = [
     "member",
     "issue_month",
 ]
+
+# Each month's first forecast is scored. Sources sometimes skip a day, so the
+# first is taken from the month's first week rather than requiring the 1st; a
+# longer outage drops the month instead of scoring a mid-month forecast.
+FIRST_ISSUE_MAX_DAY = 7
+FIRST_ISSUE_TIME_SQL = (
+    "min(reference_time) OVER (PARTITION BY location_id, "
+    "secondary_configuration_name, secondary_variable_name, member, "
+    "value_time, trunc(reference_time, 'MM'))"
+)
+
 WATER_SUPPLY_METRICS = [
     # Water years pooled into each row
     s.Count(),
@@ -122,8 +133,9 @@ def write_water_supply_metrics(
     -----
     - Forecasts are joined to observations on the window start
       (``value_time``) and window variable (``volume_{MMNN}_sum``).
-    - Only first-of-month issues are scored, and only for windows in the
-      issue's water year that started before the current water year.
+    - Only each month's first issue, from its first week, is scored, and
+      only for windows in the issue's water year that started before the
+      current water year.
     - Issue dates are local midnight, stored in UTC; Spark runs in UTC, so
       ``day()`` and ``month()`` of ``reference_time`` are the local dates.
     """
@@ -146,13 +158,22 @@ def write_water_supply_metrics(
         )
         .filter(
             [
-                "day(reference_time) = 1",
+                f"day(reference_time) <= {FIRST_ISSUE_MAX_DAY}",
                 f"value_time < '{current_wy_start.isoformat()}'",
                 # Same water year (Oct-Sep), so next-season issues aren't pooled
                 # with in-season ones
                 "year(add_months(reference_time, 3)) = year(add_months(value_time, 3))",
             ]
         )
+        .add_calculated_fields(
+            [
+                rcf.GenericSQL(
+                    output_field_name="first_issue_time",
+                    sql_statement=FIRST_ISSUE_TIME_SQL,
+                )
+            ]
+        )
+        .filter("reference_time = first_issue_time")
         .add_calculated_fields(
             [
                 rcf.Month(
