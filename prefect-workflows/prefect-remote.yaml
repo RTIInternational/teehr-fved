@@ -424,6 +424,26 @@ deployments:
       cron: "0 10,22 * * *"
       active: false
 
+  - name: update-water-supply-metrics-table
+    version:
+    tags: []
+    concurrency_limit:
+      limit: 1
+      collision_strategy: "CANCEL_NEW"
+    description: Create the water supply forecast metrics table (p50 metrics by issue month)
+    entrypoint: workflows/metrics/update_water_supply_metrics.py:update_water_supply_metrics_table
+    # Forecast sources to score; each needs a configuration_pairs row
+    parameters: {
+      "temp_dir_path": *temp_dir_path,
+      "secondary_configurations": ["cnrfc_forecast", "cdec_forecast"],
+      "start_spark_cluster": false
+    }
+    work_pool: *work_pool_medium
+    # After the Wednesday CDEC and daily CNRFC ingests
+    schedule:
+      cron: "0 19 * * 3"
+      active: false
+
   - name: routine-table-maintenance
     version:
     tags: []
