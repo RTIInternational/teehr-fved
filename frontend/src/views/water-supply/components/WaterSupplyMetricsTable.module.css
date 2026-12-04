@@ -1,0 +1,46 @@
+/* Fills the panel body; scrolls sideways where the months don't fit. */
+.scroll {
+  height: 100%;
+  overflow: auto;
+}
+
+.table {
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--table-border-color);
+}
+
+/* Stays in view while the months scroll past. */
+.source {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 1%;
+  background: var(--mantine-color-body);
+  white-space: nowrap;
+}
+
+.number {
+  min-width: 4.75rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Water years pooled, beside each value; fixed width keeps values aligned. */
+.count {
+  display: inline-block;
+  min-width: 1.2em;
+  margin-left: 4px;
+  text-align: left;
+}
+
+.swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+.table td[data-few] {
+  background: var(--mantine-color-yellow-light);
+}
