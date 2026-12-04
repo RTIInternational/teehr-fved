@@ -1,10 +1,11 @@
-import { Alert, Chip, Group, Loader, SegmentedControl, Select, Stack, Text } from '@mantine/core';
+import { Alert, Group, Loader, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { IconAlertTriangle, IconDatabaseOff } from '@tabler/icons-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
+import { resolveWindow, useSourceSelection } from '../hooks/useSourceSelection';
 import { useWaterSupplyForecasts } from '../hooks/useWaterSupplyForecasts';
-import { WATER_SUPPLY_SOURCES, getSource } from '../sources';
 import { compareWindows, defaultWaterYear, waterYearOptions } from '../utils/volumes';
+import { SourceChips } from './SourceChips';
 import { WaterSupplyChart, type ChartSeries } from './WaterSupplyChart';
 
 import styles from './WaterSupplyForecastPanel.module.css';
@@ -52,19 +53,12 @@ export const WaterSupplyForecastPanel = ({
   locationId,
   sourceIds,
 }: WaterSupplyForecastPanelProps) => {
-  const sources = WATER_SUPPLY_SOURCES.filter((source) =>
-    sourceIds.some((id) => getSource(id) === source)
-  );
-  // Null until the user picks: every source.
-  const [pickedPrefixes, setPickedPrefixes] = useState<string[] | null>(null);
+  const { sources, selectedSources, setSourcePrefixes, requestedWindow, setWindow } =
+    useSourceSelection(sourceIds);
   const [waterYear, setWaterYear] = useState(defaultWaterYear);
-  const [requestedWindow, setWindow] = useState<string | null>(null);
   // Undefined until the user picks: the first source. Null: no band.
   const [requestedFocus, setFocus] = useState<string | null>();
 
-  const selectedSources = sources.filter(
-    ({ prefix }) => pickedPrefixes === null || pickedPrefixes.includes(prefix)
-  );
   const { bySource, firstWaterYear, isLoading, error } = useWaterSupplyForecasts(
     locationId,
     selectedSources,
@@ -84,8 +78,7 @@ export const WaterSupplyForecastPanel = ({
     bySource.flatMap(({ windows }) => windows.map((entry) => [entry.window, entry.label] as const))
   );
   const windowKeys = [...windowLabels.keys()].sort(compareWindows);
-  const windowKey =
-    requestedWindow && windowLabels.has(requestedWindow) ? requestedWindow : windowKeys[0];
+  const windowKey = resolveWindow(requestedWindow, windowKeys);
 
   const series: ChartSeries[] = bySource.flatMap(({ source, windows }) => {
     const forecastWindow = windows.find((entry) => entry.window === windowKey);
@@ -107,11 +100,6 @@ export const WaterSupplyForecastPanel = ({
       : ((series.find(({ source }) => source.prefix === requestedFocus) ?? series[0])?.source
           .prefix ?? null);
   const handleSourceClick = (prefix: string) => setFocus(prefix === focusedPrefix ? null : prefix);
-
-  const handleSourcesChange = (prefixes: string[]) => {
-    // Keep at least one source.
-    if (prefixes.length > 0) setPickedPrefixes(prefixes);
-  };
 
   let body: ReactNode;
   if (sources.length === 0) {
@@ -174,19 +162,11 @@ export const WaterSupplyForecastPanel = ({
     <div className={styles.panel}>
       <Group gap="xs" wrap="wrap" className={styles.toolbar}>
         {sources.length > 0 && (
-          <Chip.Group
-            multiple
-            value={selectedSources.map(({ prefix }) => prefix)}
-            onChange={handleSourcesChange}
-          >
-            <Group gap={4} wrap="nowrap">
-              {sources.map(({ prefix, label }) => (
-                <Chip key={prefix} value={prefix} size="xs">
-                  {label}
-                </Chip>
-              ))}
-            </Group>
-          </Chip.Group>
+          <SourceChips
+            sources={sources}
+            selectedSources={selectedSources}
+            onChange={setSourcePrefixes}
+          />
         )}
         {windowKeys.length > 0 && (
           <SegmentedControl
