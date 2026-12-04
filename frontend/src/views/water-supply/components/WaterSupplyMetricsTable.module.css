@@ -1,0 +1,66 @@
+/* Framed like the streamflow metrics table; scrolls where the months don't fit. */
+.scroll {
+  height: 100%;
+  overflow: auto;
+  border: 1px solid var(--mantine-color-default-border);
+}
+
+.table {
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--table-border-color);
+}
+
+/* Stays in view while the months scroll past; weighted like the streamflow
+   table's group-by cells. */
+.source {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 1%;
+  background: var(--mantine-color-body);
+  white-space: nowrap;
+}
+
+.table tbody .source {
+  font-weight: 500;
+}
+
+/*
+ * Collapsed borders scroll away from sticky cells, so the column's divider is
+ * redrawn on it; the header cell keeps its row border too.
+ */
+.table .source {
+  box-shadow: inset -1px 0 var(--table-border-color);
+}
+
+.table thead .source {
+  box-shadow:
+    inset -1px 0 var(--table-border-color),
+    inset 0 -1px var(--table-border-color);
+}
+
+.number {
+  min-width: 4.75rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Water years pooled, beside each value; fixed width keeps values aligned. */
+.count {
+  display: inline-block;
+  min-width: 1.2em;
+  margin-left: 4px;
+  text-align: left;
+}
+
+.swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+.table td[data-few] {
+  background: var(--mantine-color-yellow-light);
+}
