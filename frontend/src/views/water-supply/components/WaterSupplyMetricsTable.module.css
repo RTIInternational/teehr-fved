@@ -1,7 +1,8 @@
-/* Fills the panel body; scrolls sideways where the months don't fit. */
+/* Framed like the streamflow metrics table; scrolls where the months don't fit. */
 .scroll {
   height: 100%;
   overflow: auto;
+  border: 1px solid var(--mantine-color-default-border);
 }
 
 .table {
@@ -9,7 +10,8 @@
   border-bottom: 1px solid var(--table-border-color);
 }
 
-/* Stays in view while the months scroll past. */
+/* Stays in view while the months scroll past; weighted like the streamflow
+   table's group-by cells. */
 .source {
   position: sticky;
   left: 0;
@@ -17,6 +19,24 @@
   width: 1%;
   background: var(--mantine-color-body);
   white-space: nowrap;
+}
+
+.table tbody .source {
+  font-weight: 500;
+}
+
+/*
+ * Collapsed borders scroll away from sticky cells, so the column's divider is
+ * redrawn on it; the header cell keeps its row border too.
+ */
+.table .source {
+  box-shadow: inset -1px 0 var(--table-border-color);
+}
+
+.table thead .source {
+  box-shadow:
+    inset -1px 0 var(--table-border-color),
+    inset 0 -1px var(--table-border-color);
 }
 
 .number {

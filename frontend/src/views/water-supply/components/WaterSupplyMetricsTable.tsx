@@ -24,7 +24,9 @@ export const WaterSupplyMetricsTable = ({ series, metric }: WaterSupplyMetricsTa
   return (
     <div className={styles.scroll}>
       <Table
+        stickyHeader
         highlightOnHover
+        withColumnBorders
         fz="xs"
         verticalSpacing={4}
         horizontalSpacing="xs"
