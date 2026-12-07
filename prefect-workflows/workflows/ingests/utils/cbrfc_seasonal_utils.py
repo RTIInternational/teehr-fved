@@ -37,23 +37,21 @@ OBS_SCHEMA_COLUMNS = [x for x in obs_cols_raw if x not in cols_to_remove]
 
 # Forecast period to variable name mapping
 # Key: (start_month_name, end_month_name)
-# Value: (variable_name, start_month_number)
+# Value: dict with forecast and observed variable names, and start month
 SEASONAL_PERIODS = {
-    ("april", "july"): ("volume_0407_sum", 4),
-    ("january", "june"): ("volume_0106_sum", 1),
-    ("january", "may"): ("volume_0105_sum", 1),
+    ("april", "july"): {
+        "forecast": "volume_0407_sum",
+        "observed": "volume_0407_cumsum",
+        "start_month": 4,
+    },
 }
 
 # Variable name to description mapping (forecast and observed cumsum)
 CBRFC_SEASONAL_VARIABLE_MAPPING: dict[str, str] = {
     # Forecast variables
     "volume_0407_sum": "Seasonal summed water supply volume (Apr-Jul)",
-    "volume_0106_sum": "Seasonal summed water supply volume (Jan-Jun)",
-    "volume_0105_sum": "Seasonal summed water supply volume (Jan-May)",
     # Observed cumsum variables (new naming convention)
     "volume_0407_cumsum": "Seasonal summed water supply volume (Apr-Jul) (cumsum)",
-    "volume_0106_cumsum": "Seasonal summed water supply volume (Jan-Jun) (cumsum)",
-    "volume_0105_cumsum": "Seasonal summed water supply volume (Jan-May) (cumsum)",
 }
 
 
@@ -104,7 +102,7 @@ def _seasonal_variable_from_header(lines: list[str]) -> str:
 
     period = tuple(part.lower() for part in period_match.groups())
     try:
-        variable_name, _ = SEASONAL_PERIODS[period]
+        variable_name = SEASONAL_PERIODS[period]["forecast"]
     except KeyError as exc:
         raise ValueError(
             f"Unsupported CBRFC seasonal aggregation period: "
@@ -174,11 +172,14 @@ def _parse_seasonal_wsup_csv_text(
     return pd.DataFrame(records, columns=columns), variable_name
 
 
-def _split_seasonal_wsup_timeseries(
+def _extract_forecast_timeseries(
     forecast_df: pd.DataFrame,
     timestamp_column: str = "Run Date",
 ) -> dict[str, pd.DataFrame]:
-    """Split a seasonal water supply forecast table into one DataFrame per series.
+    """Extract forecast ensemble member timeseries from raw CBRFC data.
+
+    Extracts all columns except Run Date and Obs, converts values from KAF to cubic meters,
+    and returns only rows where the forecast value is present (not null).
 
     Parameters
     ----------
@@ -190,7 +191,8 @@ def _split_seasonal_wsup_timeseries(
     Returns
     -------
     dict[str, pd.DataFrame]
-        Dictionary mapping series names to their DataFrames
+        Dictionary mapping forecast column name to DataFrame with columns:
+        {timestamp_column, column_name}
     """
     if timestamp_column not in forecast_df.columns:
         raise ValueError(
@@ -206,162 +208,269 @@ def _split_seasonal_wsup_timeseries(
 
     timeseries = {}
     for column in clean_df.columns.drop(timestamp_column):
+        if column == OBS_RAW_KEY:
+            continue
+
         series_df = clean_df[[timestamp_column, column]].copy()
         series_df[column] = (
             pd.to_numeric(series_df[column], errors="coerce")
             * KAF_TO_CUBIC_METERS
         ).round(3)
-        timeseries[column] = series_df.dropna(subset=[column]).reset_index(
-            drop=True
-        )
+        series_df = series_df.dropna(subset=[column]).reset_index(drop=True)
+        
+        if not series_df.empty:
+            timeseries[column] = series_df
+            logger.debug(f"Extracted forecast column '{column}': {len(series_df)} rows")
 
     return timeseries
 
 
-def _format_seasonal_wsup_timeseries(
-    raw_key: str,
-    timeseries_df: pd.DataFrame,
-    location_id: str,
-    configuration_name: str,
-    variable_name: str,
-    value_time: pd.Timestamp,
+def _extract_observed_timeseries(
+    forecast_df: pd.DataFrame,
     timestamp_column: str = "Run Date",
-    include_member: bool = False,
 ) -> pd.DataFrame:
-    """Format one raw CBRFC seasonal series to the ingest schema.
+    """Extract observation timeseries from raw CBRFC data.
+
+    Extracts the "Obs" column with daily cumulative volume values,
+    converts from KAF to cubic meters, and preserves all daily timestamps
+    (even when empty).
 
     Parameters
     ----------
-    raw_key : str
-        Raw key from CBRFC data (e.g., 'max', 'p50', 'Obs')
-    timeseries_df : pd.DataFrame
-        Timeseries dataframe to format
-    location_id : str
-        Location ID for this data
-    configuration_name : str
-        Configuration name for this data
-    variable_name : str
-        Variable name for this data
-    value_time : pd.Timestamp
-        Value time for this data
+    forecast_df : pd.DataFrame
+        Raw forecast dataframe from CSV
     timestamp_column : str, default "Run Date"
         Name of the timestamp column
-    include_member : bool, default False
-        Whether to include member column (for forecast data)
 
     Returns
     -------
     pd.DataFrame
-        Formatted dataframe matching schema
+        DataFrame with columns: {timestamp_column, "Obs"}
+        Contains only rows where Obs value is present (Apr 1 - Jul 31)
     """
-    if timestamp_column not in timeseries_df.columns:
+    if timestamp_column not in forecast_df.columns:
         raise ValueError(
-            f"Expected timestamp column '{timestamp_column}' in {raw_key} timeseries"
+            f"Expected timestamp column '{timestamp_column}' in forecast data"
         )
-    if raw_key not in timeseries_df.columns:
-        raise ValueError(f"Expected value column '{raw_key}' in {raw_key} timeseries")
+    if OBS_RAW_KEY not in forecast_df.columns:
+        return pd.DataFrame(columns=[timestamp_column, OBS_RAW_KEY])
 
-    # Convert timestamps from local time (America/Denver) to UTC
-    reference_time_utc = local_time_to_utc(
-        pd.to_datetime(timeseries_df[timestamp_column]),
-        "America/Denver"
+    obs_df = forecast_df[[timestamp_column, OBS_RAW_KEY]].copy()
+    obs_df[timestamp_column] = pd.to_datetime(
+        obs_df[timestamp_column],
+        errors="coerce",
     )
+    obs_df = obs_df.dropna(subset=[timestamp_column])
+
+    # Convert observed values from KAF to cubic meters
+    obs_df[OBS_RAW_KEY] = (
+        pd.to_numeric(obs_df[OBS_RAW_KEY], errors="coerce")
+        * KAF_TO_CUBIC_METERS
+    ).round(3)
+
+    # Keep only rows where observation exists
+    obs_df = obs_df.dropna(subset=[OBS_RAW_KEY]).reset_index(drop=True)
+
+    logger.debug(f"Extracted observation data: {len(obs_df)} daily values")
+    if not obs_df.empty:
+        logger.debug(
+            f"  Observation date range: {obs_df[timestamp_column].min().date()} "
+            f"to {obs_df[timestamp_column].max().date()}"
+        )
+
+    return obs_df
+
+
+def _format_forecast_data(
+    forecast_timeseries: dict[str, pd.DataFrame],
+    location_id: str,
+    variable_name: str,
+    value_time: pd.Timestamp,
+    timestamp_column: str = "Run Date",
+) -> pd.DataFrame:
+    """Format forecast ensemble member timeseries to ingest schema.
+
+    Parameters
+    ----------
+    forecast_timeseries : dict[str, pd.DataFrame]
+        Dictionary mapping ensemble member name to timeseries DataFrame
+    location_id : str
+        Location ID for this data
+    variable_name : str
+        Variable name for this data (forecast, e.g., "volume_0407_sum")
+    value_time : pd.Timestamp
+        Value time for forecasts (forecast period start date, Apr 1)
+    timestamp_column : str, default "Run Date"
+        Name of the timestamp column
+
+    Returns
+    -------
+    pd.DataFrame
+        Formatted dataframe matching secondary_timeseries schema
+    """
+    frames = []
+
+    for member_name, timeseries_df in forecast_timeseries.items():
+        if timeseries_df.empty:
+            continue
+
+        if timestamp_column not in timeseries_df.columns:
+            raise ValueError(
+                f"Expected timestamp column '{timestamp_column}' in {member_name} timeseries"
+            )
+        if member_name not in timeseries_df.columns:
+            raise ValueError(
+                f"Expected value column '{member_name}' in {member_name} timeseries"
+            )
+
+        # Convert timestamps from local time (America/Denver) to UTC
+        reference_time_utc = local_time_to_utc(
+            pd.to_datetime(timeseries_df[timestamp_column]),
+            "America/Denver",
+        )
+
+        # All forecast rows use the same value_time (forecast period start)
+        value_time_utc = local_time_to_utc(
+            pd.Series(pd.Timestamp(value_time), index=timeseries_df.index),
+            "America/Denver",
+        )
+
+        formatted = pd.DataFrame(
+            {
+                "reference_time": reference_time_utc,
+                "value_time": value_time_utc,
+                "value": pd.to_numeric(
+                    timeseries_df[member_name],
+                    errors="raise",
+                ).astype(float),
+                "variable_name": variable_name,
+                "configuration_name": SIM_CONFIGURATION_NAME,
+                "unit_name": SEASONAL_WSUP_UNIT_NAME,
+                "location_id": f"cbrfc-{location_id}",
+                "member": member_name,
+            }
+        )
+        frames.append(formatted[SIM_SCHEMA_COLUMNS])
+
+    if not frames:
+        return pd.DataFrame(columns=SIM_SCHEMA_COLUMNS)
+
+    return pd.concat(frames, ignore_index=True)
+
+
+def _format_observed_data(
+    obs_df: pd.DataFrame,
+    location_id: str,
+    variable_name: str,
+    timestamp_column: str = "Run Date",
+) -> pd.DataFrame:
+    """Format observation timeseries to ingest schema.
+
+    Preserves daily timestamps from observations with reference_time=NaT.
+
+    Parameters
+    ----------
+    obs_df : pd.DataFrame
+        Observation dataframe with columns: {timestamp_column, "Obs"}
+    location_id : str
+        Location ID for this data
+    variable_name : str
+        Variable name for this data (observed cumsum, e.g., "volume_0407_cumsum")
+    timestamp_column : str, default "Run Date"
+        Name of the timestamp column
+
+    Returns
+    -------
+    pd.DataFrame
+        Formatted dataframe matching primary_timeseries schema
+    """
+    if obs_df.empty:
+        return pd.DataFrame(columns=OBS_SCHEMA_COLUMNS)
+
+    if timestamp_column not in obs_df.columns:
+        raise ValueError(
+            f"Expected timestamp column '{timestamp_column}' in observation data"
+        )
+    if OBS_RAW_KEY not in obs_df.columns:
+        raise ValueError(
+            f"Expected value column '{OBS_RAW_KEY}' in observation data"
+        )
+
+    # Convert value_time from local time (America/Denver) to UTC
+    # Each observation has its own daily timestamp from the CSV
     value_time_utc = local_time_to_utc(
-        pd.Series(pd.Timestamp(value_time), index=timeseries_df.index),
-        "America/Denver"
+        pd.to_datetime(obs_df[timestamp_column]),
+        "America/Denver",
     )
 
     formatted = pd.DataFrame(
         {
-            "reference_time": reference_time_utc,
+            "reference_time": pd.NaT,
             "value_time": value_time_utc,
             "value": pd.to_numeric(
-                timeseries_df[raw_key],
+                obs_df[OBS_RAW_KEY],
                 errors="raise",
             ).astype(float),
             "variable_name": variable_name,
-            "configuration_name": configuration_name,
+            "configuration_name": OBS_CONFIGURATION_NAME,
             "unit_name": SEASONAL_WSUP_UNIT_NAME,
-            "location_id": location_id,
+            "location_id": f"cbrfc-{location_id}",
         }
     )
 
-    if include_member:
-        # Use raw_key directly (1:1 mapping)
-        formatted["member"] = raw_key
-        return formatted[SIM_SCHEMA_COLUMNS]
-
-    # For observed data: set reference_time to NULL
-    formatted["reference_time"] = pd.NaT
-    
-    # Variable name should be _cumsum for observations
-    if variable_name.endswith("_sum"):
-        formatted["variable_name"] = variable_name.replace("_sum", "_cumsum")
+    logger.debug(
+        f"Formatted observation data for {location_id}: "
+        f"{len(formatted)} rows, date range "
+        f"{formatted['value_time'].min().date()} to {formatted['value_time'].max().date()}"
+    )
 
     return formatted[OBS_SCHEMA_COLUMNS]
 
 
-def _assemble_seasonal_wsup_site_data(
-    timeseries: dict[str, pd.DataFrame],
+def _process_seasonal_wsup_site_data(
     location_id: str,
+    forecast_df: pd.DataFrame,
     variable_name: str,
     value_time: pd.Timestamp,
 ) -> dict[str, pd.DataFrame]:
-    """Assemble simulated and observed ingest DataFrames for one location.
+    """Process raw seasonal forecast data for one location into sim and obs DataFrames.
 
     Parameters
     ----------
-    timeseries : dict[str, pd.DataFrame]
-        Dictionary of timeseries by raw key
     location_id : str
         Location ID
+    forecast_df : pd.DataFrame
+        Raw parsed forecast DataFrame from CSV
     variable_name : str
-        Variable name
+        Variable name (e.g., "volume_0407_sum")
     value_time : pd.Timestamp
-        Value time for data
+        Value time for forecasts (forecast period start, Apr 1)
 
     Returns
     -------
     dict[str, pd.DataFrame]
         Dictionary with 'sim' and 'obs' dataframes
     """
-    sim_frames = []
-    obs_frames = []
+    # Extract forecast ensemble members and observations separately
+    forecast_timeseries = _extract_forecast_timeseries(forecast_df)
+    obs_df_raw = _extract_observed_timeseries(forecast_df)
 
-    for raw_key, timeseries_df in timeseries.items():
-        if raw_key == OBS_RAW_KEY:
-            obs_frames.append(
-                _format_seasonal_wsup_timeseries(
-                    raw_key=raw_key,
-                    timeseries_df=timeseries_df,
-                    location_id=location_id,
-                    configuration_name=OBS_CONFIGURATION_NAME,
-                    variable_name=variable_name,
-                    value_time=value_time,
-                )
-            )
-        else:
-            sim_frames.append(
-                _format_seasonal_wsup_timeseries(
-                    raw_key=raw_key,
-                    timeseries_df=timeseries_df,
-                    location_id=location_id,
-                    configuration_name=SIM_CONFIGURATION_NAME,
-                    variable_name=variable_name,
-                    value_time=value_time,
-                    include_member=True,
-                )
-            )
-
-    sim_df = (
-        pd.concat(sim_frames, ignore_index=True)
-        if sim_frames
-        else pd.DataFrame(columns=SIM_SCHEMA_COLUMNS)
+    # Format to schema
+    sim_df = _format_forecast_data(
+        forecast_timeseries,
+        location_id,
+        variable_name,
+        value_time,
     )
-    obs_df = (
-        pd.concat(obs_frames, ignore_index=True)
-        if obs_frames
-        else pd.DataFrame(columns=OBS_SCHEMA_COLUMNS)
+    obs_df = _format_observed_data(
+        obs_df_raw,
+        location_id,
+        variable_name,
+    )
+
+    logger.debug(
+        f"Processed location {location_id}: "
+        f"{len(sim_df)} forecast rows, {len(obs_df)} observation rows"
     )
 
     return {"sim": sim_df, "obs": obs_df}
@@ -371,8 +480,8 @@ def _fetch_seasonal_wsup_timeseries(
     site_id: str,
     year: int,
     timeout: int = 30,
-) -> Tuple[dict[str, pd.DataFrame], str]:
-    """Fetch a CBRFC seasonal forecast page into timeseries DataFrames.
+) -> Tuple[pd.DataFrame, str]:
+    """Fetch a CBRFC seasonal forecast page and parse to raw DataFrame.
 
     Parameters
     ----------
@@ -385,8 +494,8 @@ def _fetch_seasonal_wsup_timeseries(
 
     Returns
     -------
-    Tuple[dict[str, pd.DataFrame], str]
-        Tuple of (timeseries_dict, variable_name)
+    Tuple[pd.DataFrame, str]
+        Tuple of (raw_forecast_df, variable_name)
     """
     url = _build_seasonal_wsup_url(site_id, year)
 
@@ -405,7 +514,7 @@ def _fetch_seasonal_wsup_timeseries(
             f"Could not parse CBRFC seasonal forecast CSV from {url}: {exc}"
         ) from exc
 
-    return _split_seasonal_wsup_timeseries(forecast_df), variable_name
+    return forecast_df, variable_name
 
 
 def _fetch_seasonal_wsup_site_results(
@@ -413,7 +522,7 @@ def _fetch_seasonal_wsup_site_results(
     year: int,
     timeout: int = 30,
 ) -> dict[str, dict[str, pd.DataFrame]]:
-    """Fetch and assemble seasonal water supply data for multiple locations.
+    """Fetch and process seasonal water supply data for multiple locations.
 
     Parameters
     ----------
@@ -432,23 +541,28 @@ def _fetch_seasonal_wsup_site_results(
     results = {}
 
     for location_id in location_ids:
-        timeseries, variable_name = _fetch_seasonal_wsup_timeseries(
+        forecast_df, forecast_variable_name = _fetch_seasonal_wsup_timeseries(
             location_id,
             year,
             timeout=timeout,
         )
+        
+        # Determine the observed variable name and value_time from the forecast variable
         period = next(
             period
-            for period, (mapped_variable, _) in SEASONAL_PERIODS.items()
-            if mapped_variable == variable_name
+            for period, period_config in SEASONAL_PERIODS.items()
+            if period_config["forecast"] == forecast_variable_name
         )
-        _, start_month = SEASONAL_PERIODS[period]
+        period_config = SEASONAL_PERIODS[period]
+        observed_variable_name = period_config["observed"]
+        start_month = period_config["start_month"]
         value_time = pd.Timestamp(year=int(year), month=start_month, day=1)
 
-        results[location_id] = _assemble_seasonal_wsup_site_data(
-            timeseries,
+        # Process the raw data into sim and obs dataframes
+        results[location_id] = _process_seasonal_wsup_site_data(
             location_id,
-            variable_name,
+            forecast_df,
+            observed_variable_name,
             value_time,
         )
 
@@ -460,94 +574,105 @@ def _fetch_seasonal_wsup_site_results(
 # ============================================================================
 
 
-def create_final_observed_timeseries(
+def get_final_observed_value(
     obs_df: pd.DataFrame,
     forecast_period_start_date: datetime,
     variable_name: str,
     location_id: str,
 ) -> pd.DataFrame:
-    """Create a final observed timeseries row when the data window is complete.
+    """Get final observed aggregate value when the forecast window is complete.
 
-    This creates a single-row dataframe with the last cumsum value from observed
-    data, but only when the observation data covers through the end of the
-    aggregation window (e.g., July 31 for Apr-Jul forecasts).
+    Takes the last cumulative sum value from daily observations and creates a
+    single-row dataframe only if the observation data covers through the end of
+    the forecast aggregation window (e.g., July 31 for Apr-Jul forecasts).
 
-    The row is stamped at the window start (following CDEC's seasonal_volumes
-    pattern) with reference_time set to null.
+    The resulting row has:
+    - value_time = forecast period start (Apr 1)
+    - variable_name = "_sum" (renamed from "_cumsum")
+    - reference_time = NaT
+    - value = last cumulative sum from observations
 
     Parameters
     ----------
     obs_df : pd.DataFrame
-        Observation dataframe with value_time column
+        Observation dataframe with value_time column (daily _cumsum observations)
+        formatted to schema
     forecast_period_start_date : datetime
         Start date of the forecast period (Apr 1 for Apr-Jul, etc.)
     variable_name : str
-        Variable name in _cumsum format
+        Variable name in _cumsum format (from daily observations)
     location_id : str
         Location ID
 
     Returns
     -------
     pd.DataFrame
-        Single-row dataframe with final observed value, or empty dataframe
-        if window is not yet complete
-
-    Raises
-    ------
-    ValueError
-        If obs_df is empty or value_time column missing
+        Single-row dataframe with final observed aggregate, or empty dataframe
+        if the forecast window is not yet complete
     """
     if obs_df.empty:
+        logger.debug(f"No observations for {location_id}, skipping final value")
         return pd.DataFrame(columns=OBS_SCHEMA_COLUMNS)
 
     if "value_time" not in obs_df.columns:
         raise ValueError("obs_df must have value_time column")
 
-    # Determine forecast window end
-    forecast_end_month = forecast_period_start_date.month + 3  # April -> July
+    # Determine forecast window end (e.g., Jul 31 for Apr-Jul)
+    forecast_end_month = forecast_period_start_date.month + 3
     if forecast_end_month > 12:
         forecast_end_month -= 12
         forecast_end_year = forecast_period_start_date.year + 1
     else:
         forecast_end_year = forecast_period_start_date.year
 
-    # Window ends on the last day of the month (Jul 31 for Apr-Jul)
-    # Calculate last day of month
+    # Last day of the end month
     if forecast_end_month == 12:
         forecast_end_day = 31
     else:
         forecast_end_day = (
-            datetime(forecast_end_year, forecast_end_month + 1, 1) 
+            datetime(forecast_end_year, forecast_end_month + 1, 1)
             - pd.Timedelta(days=1)
         ).day
 
     forecast_window_end = datetime(
-        forecast_end_year, 
-        forecast_end_month, 
-        forecast_end_day
+        forecast_end_year,
+        forecast_end_month,
+        forecast_end_day,
     )
 
-    # Check if obs data extends through window end
+    # Check if observations extend through window end
     last_obs_time = pd.to_datetime(obs_df["value_time"]).max()
     if last_obs_time.date() < forecast_window_end.date():
-        # Window not yet complete, don't write
+        logger.debug(
+            f"Window incomplete for {location_id}: "
+            f"last obs {last_obs_time.date()} < window end {forecast_window_end.date()}"
+        )
         return pd.DataFrame(columns=OBS_SCHEMA_COLUMNS)
 
-    # Get last cumsum value from observations
+    # Get the last (most recent) cumsum value
     obs_sorted = obs_df.sort_values("value_time")
-    last_row = obs_sorted.iloc[-1].copy()
-    last_value = last_row["value"]
+    last_value = obs_sorted.iloc[-1]["value"]
 
-    # Create final observed row
-    # reference_time is null (per CDEC pattern for observations)
-    # value_time is stamped at window start
+    # Rename variable from _cumsum to _sum
+    variable_name_sum = (
+        variable_name.replace("_cumsum", "_sum")
+        if variable_name.endswith("_cumsum")
+        else variable_name
+    )
+
+    logger.debug(
+        f"Creating final obs for {location_id}: "
+        f"last cumsum value {last_value}, {variable_name} → {variable_name_sum}"
+    )
+
+    # Create single-row DataFrame with final observed aggregate
     final_obs_df = pd.DataFrame(
         [
             {
                 "reference_time": pd.NaT,
                 "value_time": pd.Timestamp(forecast_period_start_date, tz="UTC"),
                 "value": last_value,
-                "variable_name": variable_name,
+                "variable_name": variable_name_sum,
                 "configuration_name": OBS_CONFIGURATION_NAME,
                 "unit_name": SEASONAL_WSUP_UNIT_NAME,
                 "location_id": location_id,
@@ -684,7 +809,7 @@ def fetch_seasonal_wsup_forecasts(
 
 __all__ = [
     "fetch_seasonal_wsup_forecasts",
+    "get_final_observed_value",
     "CBRFC_SEASONAL_VARIABLE_MAPPING",
     "SEASONAL_PERIODS",
-    "create_final_observed_timeseries",
 ]

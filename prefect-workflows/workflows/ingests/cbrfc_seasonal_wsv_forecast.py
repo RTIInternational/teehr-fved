@@ -15,7 +15,7 @@ from teehr.utils.utils import remove_dir_if_exists
 
 from utils import cbrfc_seasonal_utils
 from utils.cbrfc_seasonal_utils import (
-    create_final_observed_timeseries,
+    get_final_observed_value,
     fetch_seasonal_wsup_forecasts,
 )
 from utils import water_supply_utils
@@ -71,7 +71,8 @@ def ingest_cbrfc_seasonal_wsv_forecasts(
         raise ValueError(f"Invalid end_WY: {end_WY}")
 
     if start_WY is None:
-        start_WY = end_WY
+        start_WY = end_WY - 1
+        logger.info(f"start_WY not provided, defaulting to previous water year: {start_WY}")
     elif not (isinstance(start_WY, int) and 1950 <= start_WY <= 2100):
         raise ValueError(f"Invalid start_WY: {start_WY}")
 
@@ -124,16 +125,16 @@ def ingest_cbrfc_seasonal_wsv_forecasts(
             logger.error(f"Error fetching CBRFC data for WY {water_year}: {e}")
             raise
 
-        # Create final observed row for each location (following CDEC pattern)
+        # Create final observed aggregate for each location (following CDEC pattern)
         forecast_period_start_date_obj = datetime(water_year, 4, 1)
         final_obs_frames = []
-        
+
         if not obs_df.empty:
             for location_id in obs_df["location_id"].unique():
                 location_obs = obs_df[obs_df["location_id"] == location_id].copy()
-                # Get variable_name from observations (all rows should have same variable_name)
                 variable_name = location_obs["variable_name"].iloc[0]
-                final_obs = create_final_observed_timeseries(
+                
+                final_obs = get_final_observed_value(
                     location_obs,
                     forecast_period_start_date=forecast_period_start_date_obj,
                     variable_name=variable_name,
@@ -142,7 +143,7 @@ def ingest_cbrfc_seasonal_wsv_forecasts(
                 if not final_obs.empty:
                     final_obs_frames.append(final_obs)
 
-            # Combine observations with final observed rows
+            # Combine daily observations with final aggregate row
             if final_obs_frames:
                 final_obs_df = pd.concat(final_obs_frames, ignore_index=True)
                 primary_timeseries = pd.concat([obs_df, final_obs_df], ignore_index=True)
@@ -152,13 +153,12 @@ def ingest_cbrfc_seasonal_wsv_forecasts(
             primary_timeseries = obs_df
 
         # Cache this water year (following CDEC/CNRFC pattern)
-        # Only create dict keys if data exists
         timeseries = {}
         if not sim_df.empty:
             timeseries["secondary_timeseries"] = sim_df
         if not primary_timeseries.empty:
             timeseries["primary_timeseries"] = primary_timeseries
-        
+
         if timeseries:
             water_supply_utils.cache_water_year(cache_dir, water_year, timeseries)
             logger.info(f"✅ Cached CBRFC water year {water_year}")
