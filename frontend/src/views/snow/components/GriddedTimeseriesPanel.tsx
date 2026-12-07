@@ -142,9 +142,19 @@ const GriddedTimeseriesPanel = () => {
 
   useEffect(() => {
     if (!plotRef.current || !request || plotted.length === 0) return;
+    // A variable or unit every series shares labels the y axis; one that differs labels each series
+    const shared = (key: 'variable' | 'unit') =>
+      plotted.every((s) => s[key] === plotted[0][key]) ? plotted[0][key] : null;
+    const sharedVariable = shared('variable');
+    const sharedUnit = shared('unit');
+    const yTitle = [sharedVariable, sharedUnit && `(${sharedUnit})`].filter(Boolean).join(' ');
+
     const traces = plotted.map((s, i) => ({
       ...withGaps(s),
-      name: `${s.name} · ${s.variable}${s.unit ? ` (${s.unit})` : ''}`,
+      name:
+        s.name +
+        (sharedVariable === null ? ` · ${s.variable}` : '') +
+        (sharedUnit === null && s.unit ? ` (${s.unit})` : ''),
       type: 'scatter',
       mode: 'lines+markers',
       connectgaps: false,
@@ -156,7 +166,6 @@ const GriddedTimeseriesPanel = () => {
         `${s.variable}: %{y}${s.unit ? ' ' + s.unit : ''}<br>` +
         '<extra></extra>',
     }));
-    const sharedUnit = plotted.every((s) => s.unit === plotted[0].unit) ? plotted[0].unit : '';
 
     void Plotly.react(
       plotRef.current,
@@ -164,7 +173,7 @@ const GriddedTimeseriesPanel = () => {
       // Plotly 3 dropped string titles; they must be `{ text }`.
       plotLayout({
         xaxis: { title: { text: 'Time' }, type: 'date' },
-        yaxis: { title: { text: sharedUnit || 'Value' } },
+        yaxis: { title: { text: yTitle || 'Value' } },
         showlegend: true,
       }),
       plotConfig({ displayModeBar: false })
