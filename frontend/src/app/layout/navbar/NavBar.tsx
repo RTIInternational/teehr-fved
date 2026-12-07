@@ -15,6 +15,7 @@ import { useAuth } from '@/shared/auth';
 import { FvedLogo } from '@/shared/components/FvedLogo';
 import { newViews } from '@/views/registry';
 
+import { ColorSchemeToggle } from './ColorSchemeToggle';
 import { UserLogin } from './UserLogin';
 
 import classes from './NavBar.module.css';
@@ -38,6 +39,10 @@ export const NavBar = () => {
       </AppShell.Section>
       <AppShell.Section>
         <UserLogin />
+        <Divider />
+      </AppShell.Section>
+      <AppShell.Section>
+        <ColorSchemeToggle />
         <Divider />
       </AppShell.Section>
       <AppShell.Section grow component={ScrollArea}>

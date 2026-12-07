@@ -13,6 +13,19 @@
     <link rel="manifest" href="/manifest.json" />
 
     <title>TEEHR Dashboard</title>
+    <script>
+      // Apply the saved color scheme before the app loads, so dark mode doesn't flash light.
+      // Mirrors MantineProvider (defaultColorScheme="auto", localStorage manager).
+      (function () {
+        try {
+          var scheme = localStorage.getItem('mantine-color-scheme-value') || 'auto';
+          if (scheme === 'auto') {
+            scheme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          }
+          document.documentElement.setAttribute('data-mantine-color-scheme', scheme);
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>
