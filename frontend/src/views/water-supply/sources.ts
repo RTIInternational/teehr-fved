@@ -16,7 +16,7 @@ export const WATER_SUPPLY_SOURCES = [
   },
   {
     prefix: 'cdec',
-    label: 'CDEC',
+    label: 'CA Bulletin 120',
     forecastConfiguration: 'cdec_forecast',
     observedConfiguration: 'cdec_observed',
   },
