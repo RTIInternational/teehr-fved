@@ -32,5 +32,5 @@ body {
 }
 
 .js-plotly-plot .plotly .modebar-btn {
-  background: rgba(255, 255, 255, 0.7);
+  background: color-mix(in srgb, var(--mantine-color-body) 70%, transparent);
 }

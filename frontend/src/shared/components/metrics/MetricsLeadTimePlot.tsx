@@ -3,19 +3,13 @@ import Plotly from 'plotly.js-dist-min';
 import { useEffect, useMemo, useRef } from 'react';
 
 import { usePlotResize } from '@/shared/hooks/usePlotResize';
+import { usePlotScheme } from '@/shared/hooks/usePlotScheme';
 import { plotConfig, plotLayout } from '@/shared/utils/plotLayout';
 
 import { buildLeadTimeTraces } from './metricsTableUtils';
 import type { MetricsTableData } from './useMetricsTableData';
 
 import styles from './MetricsLeadTimePlot.module.css';
-
-// No title: the dock tab and view toggle already say what this is.
-const LAYOUT = plotLayout({
-  xaxis: { title: { text: 'Lead Time (hours)' }, type: 'linear' },
-  yaxis: { title: { text: 'Metric Value' } },
-  showlegend: true,
-});
 
 const CONFIG = plotConfig({
   displayModeBar: true,
@@ -35,16 +29,23 @@ const MetricsLeadTimePlot = ({ data }: MetricsLeadTimePlotProps) => {
     [headers, rows, groupByCount]
   );
   const hasTraces = traces.length > 0;
+  const scheme = usePlotScheme();
 
   usePlotResize(plotRef, hasTraces);
 
   useEffect(() => {
     const element = plotRef.current;
     if (!element || !hasTraces) return;
-    void Plotly.react(element, traces, LAYOUT, CONFIG).catch((error) => {
+    // No title: the dock tab and view toggle already say what this is.
+    const layout = plotLayout(scheme, {
+      xaxis: { title: { text: 'Lead Time (hours)' }, type: 'linear' },
+      yaxis: { title: { text: 'Metric Value' } },
+      showlegend: true,
+    });
+    void Plotly.react(element, traces, layout, CONFIG).catch((error) => {
       console.error('MetricsLeadTimePlot: Failed to render plot', error);
     });
-  }, [traces, hasTraces]);
+  }, [traces, hasTraces, scheme]);
 
   // Release Plotly's listeners and DOM when the plot goes away
   useEffect(() => {

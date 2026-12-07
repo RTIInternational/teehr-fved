@@ -2,11 +2,12 @@ import Plotly from 'plotly.js-dist-min';
 import { useEffect, useRef } from 'react';
 
 import { usePlotResize } from '@/shared/hooks/usePlotResize';
+import { usePlotScheme } from '@/shared/hooks/usePlotScheme';
 import type { MapLocation } from '@/shared/types/locations';
 import type { TimeseriesFilters, TimeseriesResult } from '@/shared/types/timeseries';
 import { formatVariableName, formatUnitName, getYAxisTitle } from '@/shared/utils/formatters';
 import { seriesColor } from '@/shared/utils/plotColors';
-import { plotConfig, plotLayout } from '@/shared/utils/plotLayout';
+import { PLOT_THEMES, plotConfig, plotLayout } from '@/shared/utils/plotLayout';
 
 type PlotlyChartProps = {
   primaryData: TimeseriesResult;
@@ -30,6 +31,7 @@ const PlotlyChart = ({
   const plotRef = useRef<HTMLDivElement & Plotly.PlotlyHTMLElement>(null);
   const selectedForecastTraceRef = useRef<number>(null);
   usePlotResize(plotRef);
+  const scheme = usePlotScheme();
 
   useEffect(() => {
     if (!plotRef.current) return;
@@ -39,7 +41,7 @@ const PlotlyChart = ({
 
     // Primary trace(s) - one trace per series, observations rendered last (on top)
     if (primaryData?.length > 0) {
-      const primaryColors = ['#000000', '#444444', '#1a1a6e', '#6e1a1a'];
+      const primaryColors = PLOT_THEMES[scheme].observed;
       primaryData.forEach((series, index) => {
         if (series?.timeseries?.length > 0) {
           const configName = series.configuration_name || 'USGS';
@@ -190,7 +192,7 @@ const PlotlyChart = ({
 
     const yAxisTitle = getYAxisTitle(primaryData, secondaryData, filters);
 
-    const layout = plotLayout({
+    const layout = plotLayout(scheme, {
       xaxis: { title: { text: 'Date' } },
       yaxis: { title: { text: yAxisTitle } },
       showlegend: showLegend,
@@ -280,7 +282,15 @@ const PlotlyChart = ({
       plotElement.removeAllListeners?.('plotly_click');
       plotElement.removeAllListeners?.('plotly_doubleclick');
     };
-  }, [primaryData, secondaryData, selectedLocation, filters, allowForecastSelect, showLegend]);
+  }, [
+    primaryData,
+    secondaryData,
+    selectedLocation,
+    filters,
+    allowForecastSelect,
+    showLegend,
+    scheme,
+  ]);
 
   return <div ref={plotRef} style={{ width: '100%', height }} />;
 };
