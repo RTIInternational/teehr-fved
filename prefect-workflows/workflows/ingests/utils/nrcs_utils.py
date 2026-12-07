@@ -12,217 +12,46 @@ from datetime import datetime
 from typing import Any
 
 import pandas as pd
-import requests
 
 from teehr.models.pandera_dataframe_schemas import primary_timeseries_schema
 from teehr.models.pandera_dataframe_schemas import secondary_timeseries_schema
 
-# =============================================================================
-# NRCS AWDB REST API Client
-# =============================================================================
-
-BASE_URL = "https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1"
-DEFAULT_TIMEOUT = 60
-
-
-class _DataResponse(list):
-    """List of observed data payloads with attached query parameters.
-
-    Subclasses `list` so standard list operations, iteration, indexing,
-    and `json.dumps()` continue to work natively.
-    """
-
-    def __init__(
-        self,
-        iterable: Sequence[dict[str, Any]] = (),
-        *,
-        begin_date: str | None = None,
-        end_date: str | None = None,
-        duration: str = "DAILY",
-        query_params: dict[str, Any] | None = None,
-    ) -> None:
-        super().__init__(iterable)
-        self.begin_date = begin_date
-        self.end_date = end_date
-        self.duration = duration
-        self.query_params = query_params or {}
-
-
-class _ForecastResponse(list):
-    """List of station forecast payloads with attached query metadata.
-
-    Subclasses `list` so standard list operations, iteration, indexing,
-    and `json.dumps()` continue to work natively.
-    """
-
-    def __init__(
-        self,
-        iterable: Sequence[dict[str, Any]] = (),
-        *,
-        begin_publication_date: str | None = None,
-        end_publication_date: str | None = None,
-        query_params: dict[str, Any] | None = None,
-    ) -> None:
-        super().__init__(iterable)
-        self.begin_publication_date = begin_publication_date
-        self.end_publication_date = end_publication_date
-        self.query_params = query_params or {}
-
-
-def _normalize_station_triplet(station_triplet: str) -> str:
-    """Normalize station IDs, allowing inputs like 'nrcs-09361500:CO:USGS'."""
-    cleaned = station_triplet.strip()
-    if cleaned.lower().startswith("nrcs-"):
-        cleaned = cleaned[5:]
-    return cleaned
-
-
-def _to_csv(
-    value: str | Sequence[str] | None,
-    *,
-    normalize_station_triplets: bool = False,
-) -> str | None:
-    if value is None:
-        return None
-    if isinstance(value, str):
-        result = value.strip()
-        if normalize_station_triplets and result:
-            return _normalize_station_triplet(result)
-        return result or None
-
-    items = [str(item).strip() for item in value if str(item).strip()]
-    if normalize_station_triplets:
-        items = [_normalize_station_triplet(item) for item in items]
-    return ",".join(items) if items else None
-
-
-def _clean_params(params: dict[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in params.items() if value is not None and value != ""}
-
-
-def _get(endpoint: str, params: dict[str, Any], *, timeout: int = DEFAULT_TIMEOUT) -> Any:
-    url = f"{BASE_URL}/{endpoint.lstrip('/')}"
-    response = requests.get(
-        url,
-        params=_clean_params(params),
-        headers={"accept": "application/json"},
-        timeout=timeout,
-    )
-    response.raise_for_status()
-    return response.json()
-
-
-def _water_year(dt: Any) -> int:
-    """Return the water year (October 1 to September 30) for a given date."""
-    ts = pd.to_datetime(dt, errors="coerce")
-    if pd.isna(ts):
-        raise ValueError(f"Invalid date: {dt!r}; cannot determine water year.")
-    return ts.year + 1 if ts.month >= 10 else ts.year
-
-
-
-
-def _get_data(
-    station_triplets: str | Sequence[str],
-    elements: str | Sequence[str],
-    *,
-    duration: str = "DAILY",
-    begin_date: str | None = None,
-    end_date: str | None = None,
-    insert_or_update_begin_date: str | None = None,
-    period_ref: str = "END",
-    central_tendency_type: str = "NONE",
-    return_flags: bool = False,
-    return_original_values: bool = False,
-    return_suspect_data: bool = False,
-    timeout: int = DEFAULT_TIMEOUT,
-    **extra_params: Any,
-) -> _DataResponse:
-    """Get observed data from `/services/v1/data`."""
-    params = {
-        "stationTriplets": _to_csv(station_triplets, normalize_station_triplets=True),
-        "elements": _to_csv(elements),
-        "duration": duration,
-        "beginDate": begin_date,
-        "endDate": end_date,
-        "insertOrUpdateBeginDate": insert_or_update_begin_date,
-        "periodRef": period_ref,
-        "centralTendencyType": central_tendency_type,
-        "returnFlags": return_flags,
-        "returnOriginalValues": return_original_values,
-        "returnSuspectData": return_suspect_data,
-    }
-    params.update(extra_params)
-    raw_response = _get("data", params, timeout=timeout)
-    return _DataResponse(
-        raw_response or [],
-        begin_date=begin_date,
-        end_date=end_date,
-        duration=duration,
-        query_params=_clean_params(params),
-    )
-
-
-def _get_forecasts(
-    station_triplets: str | Sequence[str],
-    *,
-    element_codes: str | Sequence[str] | None = None,
-    begin_publication_date: str | None = None,
-    end_publication_date: str | None = None,
-    exceedence_probabilities: str | Sequence[str | int] | None = None,
-    forecast_periods: str | Sequence[str] | None = None,
-    timeout: int = DEFAULT_TIMEOUT,
-    **extra_params: Any,
-) -> _ForecastResponse:
-    """Get forecast data from `/services/v1/forecasts`."""
-    params = {
-        "stationTriplets": _to_csv(station_triplets, normalize_station_triplets=True),
-        "elementCodes": _to_csv(element_codes),
-        "beginPublicationDate": begin_publication_date,
-        "endPublicationDate": end_publication_date,
-        "exceedenceProbabilities": _to_csv(exceedence_probabilities),
-        "forecastPeriods": _to_csv(forecast_periods),
-    }
-    params.update(extra_params)
-    raw_response = _get("forecasts", params, timeout=timeout)
-
-    return _ForecastResponse(
-        raw_response or [],
-        begin_publication_date=begin_publication_date,
-        end_publication_date=end_publication_date,
-        query_params=_clean_params(params),
-    )
+from . import nrcs_api_accessor
+from . import water_supply_utils
+from .nrcs_api_accessor import _DataResponse, _ForecastResponse
+from .water_supply_utils import AF_TO_CUBIC_METERS
 
 
 # =============================================================================
 # NRCS Data Formatting and Utilities
 # =============================================================================
 
-AC_FT_TO_M3 = 1_233.48183754752
-KAC_FT_TO_M3 = 1_233_481.83754752
+FORECAST_CONFIGURATION_NAME = "nrcs_adjusted_forecast"
+OBSERVED_CONFIGURATION_NAME = "nrcs_adjusted_observed"
+
+KAF_TO_CUBIC_METERS = 1000 * AF_TO_CUBIC_METERS
 
 UNIT_CODE_TO_CONVERSION_MAPPING: dict[str, float] = {
-    "kac_ft": KAC_FT_TO_M3,
-    "ac_ft": AC_FT_TO_M3,
+    "kac_ft": KAF_TO_CUBIC_METERS,
+    "ac_ft": AF_TO_CUBIC_METERS,
 }
 
 CONFIG_TO_ELEMENT_MAPPING: dict[str, list[str]] = {
-    "nrcs_adjusted_forecast": ["SRVO"],
-    "nrcs_adjusted_observed": ["SRVO"],
+    FORECAST_CONFIGURATION_NAME: ["SRVO"],
+    OBSERVED_CONFIGURATION_NAME: ["SRVO"],
 }
 
 ELEMENT_TO_VARIABLE_MAPPING: dict[str, dict[str, Any]] = {
     "SRVO": {
         "parameter": "volume",
         "statistic": "sum",
-        "conversion": [KAC_FT_TO_M3, AC_FT_TO_M3],
+        "conversion": [KAF_TO_CUBIC_METERS, AF_TO_CUBIC_METERS],
         "target_unit": "m^3",
     },
 }
 
 NRCS_VARIABLE_MAPPING: dict[str, str] = {
-    # Full forecast periods (earliest start for each end month)
-    # Only these represent the complete forecast period for analysis
+    # Full forecast products. Start months are distinct products, not variants.
     "volume_0207_sum": "Seasonal summed water supply volume (Feb-Jul)",
     "volume_0209_sum": "Seasonal summed water supply volume (Feb-Sep)",
     "volume_0307_sum": "Seasonal summed water supply volume (Mar-Jul)",
@@ -231,46 +60,44 @@ NRCS_VARIABLE_MAPPING: dict[str, str] = {
     "volume_0407_sum": "Seasonal summed water supply volume (Apr-Jul)",
     "volume_0409_sum": "Seasonal summed water supply volume (Apr-Sep)",
     "volume_monthly_sum": "Monthly summed water supply volume",
+    # Raw remainder forecasts retained for traceability.
+    "volume_0506_sum": "NRCS remainder forecast (May-Jun)",
+    "volume_0507_sum": "NRCS remainder forecast (May-Jul)",
+    "volume_0509_sum": "NRCS remainder forecast (May-Sep)",
+    "volume_0607_sum": "NRCS remainder forecast (Jun-Jul)",
+    "volume_0609_sum": "NRCS remainder forecast (Jun-Sep)",
+    "volume_0709_sum": "NRCS remainder forecast (Jul-Sep)",
     # Cumulative sum observations (computed from monthly data)
-    # Only generated for actual full forecast periods present in data
-    "volume_0207_cumsum": "Cumulative water supply volume (Feb-Jul)",
-    "volume_0209_cumsum": "Cumulative water supply volume (Feb-Sep)",
-    "volume_0307_cumsum": "Cumulative water supply volume (Mar-Jul)",
-    "volume_0309_cumsum": "Cumulative water supply volume (Mar-Sep)",
-    "volume_0406_cumsum": "Cumulative water supply volume (Apr-Jun)",
-    "volume_0407_cumsum": "Cumulative water supply volume (Apr-Jul)",
-    "volume_0409_cumsum": "Cumulative water supply volume (Apr-Sep)",
+    # Cumulative observations generated for supported full forecast products.
+    "volume_0207_cumsum": "Cumulative water supply volume (Feb-Jul) at each month end",
+    "volume_0209_cumsum": "Cumulative water supply volume (Feb-Sep) at each month end",
+    "volume_0307_cumsum": "Cumulative water supply volume (Mar-Jul) at each month end",
+    "volume_0309_cumsum": "Cumulative water supply volume (Mar-Sep) at each month end",
+    "volume_0406_cumsum": "Cumulative water supply volume (Apr-Jun) at each month end",
+    "volume_0407_cumsum": "Cumulative water supply volume (Apr-Jul) at each month end",
+    "volume_0409_cumsum": "Cumulative water supply volume (Apr-Sep) at each month end",
 }
 
 # Internal mapping for handling truncated forecast variants during reconstruction
 # Maps truncated periods to their full period equivalents
 # E.g., 0507 (May-Jul) is a truncated variant of 0407 (Apr-Jul)
+FULL_FORECAST_PERIODS: tuple[tuple[int, int], ...] = (
+    (2, 7),
+    (2, 9),
+    (3, 7),
+    (3, 9),
+    (4, 6),
+    (4, 7),
+    (4, 9),
+)
+
 TRUNCATED_TO_FULL_PERIOD_MAP: dict[tuple[int, int], tuple[int, int]] = {
     (5, 6): (4, 6),  # May-Jun → Apr-Jun
     (5, 7): (4, 7),  # May-Jul → Apr-Jul
     (5, 9): (4, 9),  # May-Sep → Apr-Sep
-    (6, 6): (4, 6),  # Jun-Jun → Apr-Jun
     (6, 7): (4, 7),  # Jun-Jul → Apr-Jul
     (6, 9): (4, 9),  # Jun-Sep → Apr-Sep
     (7, 9): (4, 9),  # Jul-Sep → Apr-Sep
-    # Additional mappings for other start periods
-    (3, 7): (2, 7),  # Mar-Jul → Feb-Jul
-    (3, 9): (2, 9),  # Mar-Sep → Feb-Sep
-    (4, 7): (3, 7),  # Apr-Jul → Mar-Jul
-    (4, 9): (3, 9),  # Apr-Sep → Mar-Sep
-}
-
-# Forecast variable mapping for filtering (includes truncated variants that will be retagged)
-# This is used only for filtering raw API data - truncated variants are retagged during reconstruction
-_NRCS_FORECAST_FILTERING_MAP: dict[str, str] = {
-    **NRCS_VARIABLE_MAPPING,  # Include all warehouse-valid variables
-    # Add truncated variants for internal processing (not stored in warehouse)
-    "volume_0506_sum": "Seasonal summed water supply volume (May-Jun)",
-    "volume_0507_sum": "Seasonal summed water supply volume (May-Jul)",
-    "volume_0509_sum": "Seasonal summed water supply volume (May-Sep)",
-    "volume_0607_sum": "Seasonal summed water supply volume (Jun-Jul)",
-    "volume_0609_sum": "Seasonal summed water supply volume (Jun-Sep)",
-    "volume_0709_sum": "Seasonal summed water supply volume (Jul-Sep)",
 }
 
 sim_cols_raw = list(secondary_timeseries_schema(type="pandas").columns.keys())
@@ -412,109 +239,29 @@ def _forecast_period_metadata(
     return variable_name, value_time
 
 
-# Timezone cache: maps station_triplet -> GMT offset (float)
-_STATION_TIMEZONE_CACHE: dict[str, float | None] = {}
-
-
-def _get_station_timezone(station_triplet: str) -> float | None:
-    """Get timezone offset (from GMT) for a station.
-    
-    Returns timezone offset as float (e.g., -8.0 for PST),
-    or None if not available. Uses cached results to minimize API calls.
-    
-    Parameters
-    ----------
-    station_triplet : str
-        Station triplet (e.g., "09361500:CO:USGS")
-        
-    Returns
-    -------
-    float | None
-        Timezone offset from GMT, or None if unavailable
-    """
-    station_triplet = _normalize_station_triplet(station_triplet)
-    
-    if station_triplet in _STATION_TIMEZONE_CACHE:
-        return _STATION_TIMEZONE_CACHE[station_triplet]
-    
-    try:
-        from . import nrcs_api_accessor
-        response = nrcs_api_accessor._get_stations(station_triplet)
-        
-        if response and len(response) > 0:
-            station = response[0]
-            timezone_offset = station.get("dataTimeZone")
-            _STATION_TIMEZONE_CACHE[station_triplet] = timezone_offset
-            return timezone_offset
-    except Exception as e:
-        warnings.warn(
-            f"Failed to fetch timezone for station {station_triplet}: {e}. "
-            "Publication dates will be treated as UTC.",
-            UserWarning,
-            stacklevel=2,
-        )
-    
-    _STATION_TIMEZONE_CACHE[station_triplet] = None
-    return None
-
-
-def _convert_publication_time_to_utc(
-    publication_date_str: str | None,
-    station_triplet: str,
-) -> pd.Timestamp:
-    """Convert publication date from station-local time to UTC.
-    
-    NRCS AWDB API provides publication dates in station-local time.
-    This function fetches the station's timezone and converts to UTC.
-    If timezone is unavailable, treats the time as already-UTC (fallback).
-    
-    Parameters
-    ----------
-    publication_date_str : str | None
-        Publication date string from API (in station-local time)
-    station_triplet : str
-        Station triplet to look up timezone
-        
-    Returns
-    -------
-    pd.Timestamp
-        UTC-aware timestamp, or NaT if parsing fails
-    """
-    pub_datetime = pd.to_datetime(publication_date_str, errors="coerce")
-    
-    if pd.isna(pub_datetime):
+def _publication_date_as_utc(publication_date: Any) -> pd.Timestamp:
+    """Represent the API publication calendar date at midnight UTC."""
+    parsed_date = pd.to_datetime(publication_date, errors="coerce")
+    if pd.isna(parsed_date):
         return pd.NaT
-    
-    timezone_offset = _get_station_timezone(station_triplet)
-    
-    if timezone_offset is not None:
-        # Treat as naive local time, then subtract offset to get UTC
-        pub_datetime_utc = pub_datetime - pd.Timedelta(hours=timezone_offset)
-        return pub_datetime_utc.tz_localize("UTC")
-    
-    # Fallback: treat as UTC if timezone unavailable
-    return pub_datetime.tz_localize("UTC")
+    return pd.Timestamp(parsed_date.date(), tz="UTC")
 
 
 def _latest_forecast_revisions(
     forecast_items: Sequence[dict[str, Any]],
-    station_triplet: str | None = None,
 ) -> list[dict[str, Any]]:
     """Keep the latest issue per element, publication date, and exact period.
 
     Called separately for each station. Valid issue dates outrank missing dates.
     Equal issue dates, or two missing issue dates, retain the last API record.
     
-    Publication dates are converted from station-local time to UTC if timezone
-    information is available via the station metadata endpoint.
+    Publication dates are calendar dates normalized to midnight UTC. NRCS
+    ``publicationDate`` is treated as a date label, not a local-time instant.
     
     Parameters
     ----------
     forecast_items : Sequence[dict[str, Any]]
         List of forecast items from API response
-    station_triplet : str | None
-        Station triplet for timezone lookup. If provided, publication dates
-        are converted from local time to UTC. If None, times are treated as UTC.
     """
     latest_items: dict[
         tuple[str | None, pd.Timestamp, tuple[int, int, int, int]],
@@ -522,16 +269,7 @@ def _latest_forecast_revisions(
     ] = {}
 
     for item in forecast_items:
-        # Convert publication date from station-local to UTC
-        if station_triplet:
-            publication_time = _convert_publication_time_to_utc(
-                item.get("publicationDate"),
-                station_triplet,
-            )
-        else:
-            publication_time = pd.to_datetime(
-                item.get("publicationDate"), errors="coerce", utc=True
-            )
+        publication_time = _publication_date_as_utc(item.get("publicationDate"))
         
         if pd.isna(publication_time):
             continue
@@ -610,12 +348,8 @@ def _forecasts_to_dataframe(
     begin_publication_date: str | None = None,
     end_publication_date: str | None = None,
 ) -> pd.DataFrame:
-    """Format forecast-endpoint records using their individual forecastPeriod.
-    
-    Publication dates are converted from station-local time to UTC using
-    timezone metadata from the NRCS station endpoint.
-    """
-    configuration_name = "nrcs_adjusted_forecast"
+    """Format forecast records with publication calendar dates at midnight UTC."""
+    configuration_name = FORECAST_CONFIGURATION_NAME
 
     if begin_publication_date is None:
         begin_publication_date = getattr(
@@ -645,13 +379,10 @@ def _forecasts_to_dataframe(
             )
         ]
 
-        # Pass station_triplet for timezone conversion
-        for item in _latest_forecast_revisions(mapped_items, station_triplet=station_triplet):
+        for item in _latest_forecast_revisions(mapped_items):
             element_code = item["elementCode"]
-            # Convert publication date to UTC with timezone awareness
-            publication_time = _convert_publication_time_to_utc(
-                item.get("publicationDate"),
-                station_triplet or "",
+            publication_time = _publication_date_as_utc(
+                item.get("publicationDate")
             )
             if pd.isna(publication_time):
                 continue
@@ -659,7 +390,7 @@ def _forecasts_to_dataframe(
             variable_name, value_time = _forecast_period_metadata(
                 element_code,
                 item.get("forecastPeriod"),
-                _water_year(publication_time),
+                water_supply_utils.water_year(publication_time),
             )
 
             row_base = {
@@ -695,7 +426,7 @@ def _observed_to_dataframe(
     observed_response: list[dict[str, Any]] | _DataResponse,
 ) -> pd.DataFrame:
     """Format monthly SRVO observations independently of forecast data."""
-    configuration_name = "nrcs_adjusted_observed"
+    configuration_name = OBSERVED_CONFIGURATION_NAME
     rows: list[dict[str, Any]] = []
 
     for station_payload in observed_response or []:
@@ -730,6 +461,8 @@ def _observed_to_dataframe(
                 )
 
             for observation in data_item.get("values") or []:
+                if pd.isna(observation.get("value")):
+                    continue
                 try:
                     value_time = pd.Timestamp(
                         year=observation["year"],
@@ -790,7 +523,7 @@ def _validate_fetch_inputs(
         if not isinstance(location_id, str):
             raise TypeError("Each location_id must be a string.")
 
-        station_triplet = _normalize_station_triplet(location_id)
+        station_triplet = nrcs_api_accessor._normalize_station_triplet(location_id)
         parts = station_triplet.split(":")
         if (
             len(parts) != 3
@@ -896,16 +629,16 @@ def fetch_nrcs_forecasts(
     frames: list[pd.DataFrame] = []
 
     for location_id in normalized_ids:
-        response = _get_forecasts(
+        response = nrcs_api_accessor._get_forecasts(
             station_triplets=location_id,
-            element_codes=CONFIG_TO_ELEMENT_MAPPING["nrcs_adjusted_forecast"],
+            element_codes=CONFIG_TO_ELEMENT_MAPPING[FORECAST_CONFIGURATION_NAME],
             begin_publication_date=start_date,
             end_publication_date=end_date,
         )
         frames.append(_forecasts_to_dataframe(response))
 
     df = _combine_location_frames(frames, include_member=True)
-    return _filter_unmapped_variables(df, variable_mapping=_NRCS_FORECAST_FILTERING_MAP)
+    return _filter_unmapped_variables(df, variable_mapping=NRCS_VARIABLE_MAPPING)
 
 
 def fetch_nrcs_observations(
@@ -939,9 +672,9 @@ def fetch_nrcs_observations(
     frames: list[pd.DataFrame] = []
 
     for location_id in normalized_ids:
-        response = _get_data(
+        response = nrcs_api_accessor._get_data(
             station_triplets=location_id,
-            elements=CONFIG_TO_ELEMENT_MAPPING["nrcs_adjusted_observed"],
+            elements=CONFIG_TO_ELEMENT_MAPPING[OBSERVED_CONFIGURATION_NAME],
             duration="MONTHLY",
             begin_date=start_date,
             end_date=end_date,
@@ -965,306 +698,109 @@ def fetch_nrcs_observations(
 # =============================================================================
 
 
-def _identify_forecast_periods_per_location(
-    forecast_df: pd.DataFrame,
-) -> dict[str, list[tuple[int, int]]]:
-    """Identify unique full forecast periods for each location.
-    
-    Parses forecast variable names to find the unique (start_month, end_month)
-    tuples present in each location's forecast data. The full period is identified
-    as the earliest start_month for each end_month.
-    
-    Parameters
-    ----------
-    forecast_df : pd.DataFrame
-        DataFrame with columns: location_id, variable_name, ...
-        variable_name format: "volume_MMDD_sum" where MM=start_month, DD=end_month
-    
-    Returns
-    -------
-    dict[str, list[tuple[int, int]]]
-        Mapping of location_id → list of (start_month, end_month) tuples
-        representing full forecast periods for that location.
-    """
-    if forecast_df.empty:
-        return {}
-    
-    result: dict[str, list[tuple[int, int]]] = {}
-    
-    for location_id in forecast_df["location_id"].unique():
-        location_forecasts = forecast_df[forecast_df["location_id"] == location_id]
-        periods_by_end: dict[int, list[int]] = {}
-        
-        for var_name in location_forecasts["variable_name"].unique():
-            if not isinstance(var_name, str) or "_" not in var_name:
-                continue
-            
-            parts = var_name.split("_")
-            mmdd = parts[1] if len(parts) > 1 else None
-            
-            if not mmdd or len(mmdd) < 4:
-                continue
-            
-            try:
-                start_month = int(mmdd[0:2])
-                end_month = int(mmdd[2:4])
-                if end_month not in periods_by_end:
-                    periods_by_end[end_month] = []
-                if start_month not in periods_by_end[end_month]:
-                    periods_by_end[end_month].append(start_month)
-            except ValueError:
-                continue
-        
-        # Build full periods (earliest start for each end)
-        full_periods = []
-        for end_month, start_months in sorted(periods_by_end.items()):
-            full_start = min(start_months)
-            full_periods.append((full_start, end_month))
-        
-        result[location_id] = sorted(full_periods)
-    
-    return result
-
-
-def _generate_observed_cumsum(
-    location_obs_df: pd.DataFrame,
-    periods: list[tuple[int, int]],
-    location_id: str,
-) -> pd.DataFrame:
-    """Generate cumulative sum observations for one location's forecast periods.
-    
-    For each forecast period (start_month, end_month), calculates cumulative sum
-    of observations, including ONLY observations with value_time.month within
-    the period's month range. Cumsum starts from 0 at the period start month.
-    
-    Parameters
-    ----------
-    location_obs_df : pd.DataFrame
-        Observations for this location: columns location_id, value_time, value,
-        unit_name, _element_code (optional)
-    periods : list[tuple[int, int]]
-        List of (start_month, end_month) tuples representing full forecast periods
-    location_id : str
-        The location_id for this location
-    
-    Returns
-    -------
-    pd.DataFrame
-        Cumsum timeseries with variable_name: volume_MMDD_cumsum,
-        configuration_name: nrcs_adjusted_observed
-    """
-    if location_obs_df.empty or not periods:
-        return pd.DataFrame(columns=_OBSERVED_COLUMNS)
-    
-    rows: list[dict[str, Any]] = []
-    location_obs = location_obs_df.sort_values("value_time").reset_index(drop=True)
-    
-    for start_month, end_month in periods:
-        # Filter observations that fall within [start_month, end_month] range
-        relevant_obs = []
-        for _, obs_row in location_obs.iterrows():
-            month = obs_row["value_time"].month
-            if start_month <= end_month:
-                # Normal case: e.g., Apr-Jul (04-07)
-                if start_month <= month <= end_month:
-                    relevant_obs.append(obs_row)
-            else:
-                # Wrapped case: e.g., Oct-Feb (10-02)
-                if month >= start_month or month <= end_month:
-                    relevant_obs.append(obs_row)
-        
-        if not relevant_obs:
-            continue
-        
-        # Build cumsum timeseries
-        cumsum_value = 0.0
-        for obs in relevant_obs:
-            cumsum_value += obs["value"]
-            rows.append({
-                "reference_time": pd.NaT,
-                "value_time": obs["value_time"],
-                "value": cumsum_value,
-                "variable_name": f"volume_{start_month:02d}{end_month:02d}_cumsum",
-                "configuration_name": "nrcs_adjusted_observed",
-                "unit_name": obs["unit_name"],
-                "location_id": location_id,
-                "_element_code": obs.get("_element_code"),
-            })
-        
-        # Add initial zero point at period start if first observation is after period start
-        if relevant_obs:
-            first_obs_month = relevant_obs[0]["value_time"].month
-            first_obs_year = relevant_obs[0]["value_time"].year
-            if first_obs_month > start_month or (first_obs_month == start_month and 
-                                                   relevant_obs[0]["value_time"].day > 1):
-                period_start = pd.Timestamp(year=first_obs_year, month=start_month, day=1)
-                # Only add zero point if it's before the first observation
-                if period_start < relevant_obs[0]["value_time"]:
-                    rows.insert(0, {
-                        "reference_time": pd.NaT,
-                        "value_time": period_start,
-                        "value": 0.0,
-                        "variable_name": f"volume_{start_month:02d}{end_month:02d}_cumsum",
-                        "configuration_name": "nrcs_adjusted_observed",
-                        "unit_name": location_obs.iloc[0]["unit_name"],
-                        "location_id": location_id,
-                        "_element_code": location_obs.iloc[0].get("_element_code"),
-                    })
-    
-    return pd.DataFrame(rows) if rows else pd.DataFrame(columns=_OBSERVED_COLUMNS)
-
-
-def _extract_final_observed_from_cumsum(
-    location_cumsum_df: pd.DataFrame,
-    periods: list[tuple[int, int]],
-    location_id: str,
-) -> pd.DataFrame:
-    """Extract final observed values from cumsum timeseries.
-    
-    For each forecast period, extracts the last (final) cumsum value and retaggs
-    it from volume_MMDD_cumsum to volume_MMDD_sum. This represents the final
-    total observed value for the entire forecast period.
-    
-    Parameters
-    ----------
-    location_cumsum_df : pd.DataFrame
-        Cumsum observations for this location (output from _generate_observed_cumsum)
-    periods : list[tuple[int, int]]
-        List of (start_month, end_month) tuples
-    location_id : str
-        The location_id
-    
-    Returns
-    -------
-    pd.DataFrame
-        One row per period with the final cumsum value, retagged as _sum variable
-    """
-    if location_cumsum_df.empty or not periods:
-        return pd.DataFrame(columns=_OBSERVED_COLUMNS)
-    
-    rows: list[dict[str, Any]] = []
-    
-    for start_month, end_month in periods:
-        var_name = f"volume_{start_month:02d}{end_month:02d}_cumsum"
-        period_cumsum = location_cumsum_df[
-            location_cumsum_df["variable_name"] == var_name
-        ]
-        
-        if period_cumsum.empty:
-            continue
-        
-        # Get the last (final) cumsum value for this period
-        final_row = period_cumsum.sort_values("value_time").iloc[-1].copy()
-        
-        # Retag from _cumsum to _sum
-        final_row["variable_name"] = f"volume_{start_month:02d}{end_month:02d}_sum"
-        rows.append(final_row)
-    
-    return pd.DataFrame(rows) if rows else pd.DataFrame(columns=_OBSERVED_COLUMNS)
-
-
 def _process_location_forecasts(
     location_forecasts_df: pd.DataFrame,
     location_cumsum_df: pd.DataFrame,
-    periods: list[tuple[int, int]],
-    location_id: str,
 ) -> pd.DataFrame:
-    """Process forecasts for one location with Cases A/B/C retagging and reconstruction.
-    
-    Applies Case C reconstruction only: retag truncated periods to full periods,
-    reconstructing values using cumsum of previous month when needed.
-    
-    - Full period (volume_MMDD_sum where MM is the full start): use value directly
-    - Truncated (volume_NNDD_sum where NN > MM): retag to volume_MMDD_sum,
-      reconstruct value = cumsum_of_previous_month + forecast_value
+    """Retain raw forecasts and add reconstructed canonical-window forecasts.
 
-    Parameters
-    ----------
-    location_forecasts_df : pd.DataFrame
-        Forecasts for this location: location_id, reference_time, value_time, value,
-        variable_name, member, configuration_name, unit_name, _element_code (optional)
-    location_cumsum_df : pd.DataFrame
-        Cumsum observations for this location (for Case C reconstruction)
-    periods : list[tuple[int, int]]
-        List of (start_month, end_month) tuples representing full periods
-    location_id : str
-        The location_id
-    
-    Returns
-    -------
-    pd.DataFrame
-        Processed forecasts with retagged variable_names and reconstructed values
+    A remainder forecast (e.g. May-Jul) gains the observed volume from its
+    canonical window's start through the month before the remainder starts,
+    which is the running total stamped at the remainder's own start month.
+    Forecasts published before that month, or without that running total,
+    are not reconstructed.
     """
-    if location_forecasts_df.empty or not periods:
-        return location_forecasts_df[[]].copy()
-    
-    # Build mapping from (truncated_start, end) to full_start for Case C reconstruction
-    # Only keep mappings where truncated_start > full_start (actual truncations)
-    truncation_map = {}
-    for full_start_month, end_month in periods:
-        for truncated_start_month in range(full_start_month + 1, end_month + 1):
-            truncation_map[(truncated_start_month, end_month)] = full_start_month
-    
-    output_rows: list[dict[str, Any]] = []
-    
+    if location_forecasts_df.empty:
+        return pd.DataFrame(columns=_FORECAST_COLUMNS)
+
+    cumsum_df = location_cumsum_df.copy()
+    if not cumsum_df.empty:
+        cumsum_df["value_time"] = pd.to_datetime(cumsum_df["value_time"], errors="coerce")
+
+    native_keys = set()
     for _, row in location_forecasts_df.iterrows():
-        var_name = row["variable_name"]
-        
-        # Parse variable name
-        if not isinstance(var_name, str) or "_" not in var_name:
+        match = water_supply_utils.WINDOW_VARIABLE_PATTERN.match(
+            str(row["variable_name"])
+        )
+        if match is None:
             continue
-        
-        parts = var_name.split("_")
-        mmdd = parts[1] if len(parts) > 1 else None
-        
-        if not mmdd or len(mmdd) < 4:
+        period = (int(match.group(1)), int(match.group(2)))
+        if period in FULL_FORECAST_PERIODS:
+            native_keys.add(
+                (
+                    row["reference_time"],
+                    f"volume_{period[0]:02d}{period[1]:02d}_sum",
+                    row["member"],
+                )
+            )
+
+    reconstructed_rows: list[dict[str, Any]] = []
+    for _, row in location_forecasts_df.iterrows():
+        variable_name = row["variable_name"]
+        if not isinstance(variable_name, str):
             continue
-        
-        try:
-            this_start_month = int(mmdd[0:2])
-            this_end_month = int(mmdd[2:4])
-        except (ValueError, IndexError):
+        match = water_supply_utils.WINDOW_VARIABLE_PATTERN.match(variable_name)
+        if match is None:
             continue
-        
-        output_row = row.copy()
-        
-        # Case: Truncated period that needs reconstruction
-        if (this_start_month, this_end_month) in truncation_map:
-            full_start_month = truncation_map[(this_start_month, this_end_month)]
-            full_var_name = f"volume_{full_start_month:02d}{this_end_month:02d}_sum"
-            output_row["variable_name"] = full_var_name
-            
-            # Reconstruct: get previous month's cumsum and add to forecast value
-            previous_month = this_start_month - 1
-            if previous_month == 0:
-                previous_month = 12
-            
-            cumsum_var_name = f"volume_{full_start_month:02d}{this_end_month:02d}_cumsum"
-            cumsum_matches = location_cumsum_df[
-                (location_cumsum_df["variable_name"] == cumsum_var_name) &
-                (location_cumsum_df["value_time"].dt.month == previous_month)
-            ]
-            
-            if not cumsum_matches.empty:
-                # Get the latest cumsum value for the previous month
-                cumsum_matches = cumsum_matches.sort_values("value_time", ascending=False)
-                prev_cumsum_value = cumsum_matches.iloc[0]["value"]
-                reconstructed_value = prev_cumsum_value + row["value"]
-            else:
-                # No cumsum available, use forecast value directly (fallback)
-                reconstructed_value = row["value"]
-            
-            # Adjust value_time to the start month of the full period
-            current_value_time = pd.Timestamp(row["value_time"])
-            output_row["value_time"] = current_value_time.replace(month=full_start_month, day=1)
-            output_row["value"] = reconstructed_value
-        else:
-            # Full period or unmapped period - keep as-is
-            pass
-        
-        output_rows.append(output_row)
-    
-    return pd.DataFrame(output_rows)[_FORECAST_COLUMNS] if output_rows else pd.DataFrame(columns=_FORECAST_COLUMNS)
+        source_period = (int(match.group(1)), int(match.group(2)))
+        target_period = TRUNCATED_TO_FULL_PERIOD_MAP.get(source_period)
+        if target_period is None:
+            continue
+
+        target_name = f"volume_{target_period[0]:02d}{target_period[1]:02d}_sum"
+        output_key = (row["reference_time"], target_name, row["member"])
+        if output_key in native_keys:
+            continue
+
+        reference_time = pd.to_datetime(row["reference_time"], errors="coerce")
+        source_start = pd.Timestamp(
+            year=row["value_time"].year, month=row["value_time"].month, day=1
+        )
+        if pd.isna(reference_time) or reference_time < source_start or cumsum_df.empty:
+            continue
+
+        cumsum_name = f"volume_{target_period[0]:02d}{target_period[1]:02d}_cumsum"
+        observed_to_date = cumsum_df.loc[
+            cumsum_df["variable_name"].eq(cumsum_name)
+            & cumsum_df["value_time"].eq(source_start)
+            & cumsum_df["value"].notna(),
+            "value",
+        ]
+        if observed_to_date.empty or pd.isna(row["value"]):
+            continue
+
+        target_year = water_supply_utils.water_year(source_start)
+        target_value_time = water_supply_utils.window_months(
+            target_name, target_year
+        )[0]
+        reconstructed = row.copy()
+        reconstructed["variable_name"] = target_name
+        reconstructed["value_time"] = target_value_time
+        reconstructed["value"] = observed_to_date.iloc[0] + row["value"]
+        reconstructed_row = reconstructed.to_dict()
+        reconstructed_row["_source_start_month"] = source_period[0]
+        reconstructed_rows.append(reconstructed_row)
+
+    raw_rows = location_forecasts_df[_FORECAST_COLUMNS]
+    if not reconstructed_rows:
+        return raw_rows.reset_index(drop=True)
+
+    reconstructed_df = pd.DataFrame(reconstructed_rows)
+    # If multiple remainder products map to one warehouse key, keep the one
+    # whose start is closest to the canonical window's start.
+    key_columns = [
+        "location_id",
+        "reference_time",
+        "value_time",
+        "variable_name",
+        "member",
+    ]
+    reconstructed_df = (
+        reconstructed_df.sort_values("_source_start_month")
+        .drop_duplicates(key_columns, keep="first")
+        .drop(columns="_source_start_month")
+    )
+    return pd.concat([raw_rows, reconstructed_df], ignore_index=True)
 
 
 __all__ = ["fetch_nrcs_forecasts", "fetch_nrcs_observations", "NRCS_VARIABLE_MAPPING"]

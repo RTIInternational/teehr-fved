@@ -128,7 +128,7 @@ deployments:
       "temp_dir_path": *temp_dir_path
     }
     work_pool: *work_pool
-    
+
   # CDEC Ingest
   - name: ingest-cdec-water-supply
     version:
