@@ -233,7 +233,7 @@ const GriddedControls = () => {
         disabled={!dataset || variables.data.length === 0}
       />
 
-      <Input.Wrapper label="Time Step (UTC)" labelProps={{ htmlFor: timestepInputId }}>
+      <Input.Wrapper label="Date (UTC)" labelProps={{ htmlFor: timestepInputId }}>
         <Group gap={4} wrap="nowrap">
           <ActionIcon
             variant="default"
