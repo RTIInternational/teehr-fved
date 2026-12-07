@@ -2,6 +2,7 @@ import {
   Accordion,
   ActionIcon,
   Alert,
+  Button,
   Group,
   Input,
   Loader,
@@ -19,14 +20,14 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { teehrMapping } from '@/shared/api/gridded/variableAttrs';
 import { useDatasets } from '@/shared/queries/gridded/datasets';
 import { usePolygonLayers } from '@/shared/queries/gridded/tiles';
-import { useTimesteps } from '@/shared/queries/gridded/timesteps';
 import { useVariableAttrs } from '@/shared/queries/gridded/variableAttrs';
 import { useVariables } from '@/shared/queries/gridded/variables';
 import { parseFullDate, parseUtcTime, shortestStep } from '@/shared/utils/dates';
 
 import { useDashboard, ActionTypes } from '../DashboardContext';
-import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
+import { useMapTimestep } from '../hooks/useCurrentTimestep';
 import { OVERLAY_LAYERS } from '../utils/overlayLayers';
+import { describeDayGap } from '../utils/timesteps';
 
 import styles from './GriddedControls.module.css';
 
@@ -107,11 +108,10 @@ const GriddedControls = () => {
   const timestepInputId = useId();
   const { state, dispatch } = useDashboard();
   const { mapFilters, activeOverlays, activePolygonLayer } = state;
-  const { dataset, variable, timestepIndex, colorRamp, colorRampMin, colorRampMax } = mapFilters;
+  const { dataset, variable, selectedTime, colorRamp, colorRampMin, colorRampMax } = mapFilters;
 
   const datasets = useDatasets();
   const variables = useVariables(dataset);
-  const timesteps = useTimesteps(dataset);
   const variableAttrs = useVariableAttrs(dataset);
 
   // Shown the teehr way; the color range is stored in the variable's own units, as the tiles need
@@ -120,9 +120,10 @@ const GriddedControls = () => {
   const shown = (value: number) => (mapping ? mapping.toDisplay(value) : value);
   const stored = (value: number) => (mapping ? mapping.fromDisplay(value) : value);
 
-  const currentTimestep = useCurrentTimestep() ?? '';
+  const { timesteps, index: timestepIndex, timestep } = useMapTimestep();
+  const currentTimestep = timestep ?? '';
   const canStepBack = timestepIndex > 0;
-  const canStepForward = timestepIndex < timesteps.data.length - 1;
+  const canStepForward = timestepIndex >= 0 && timestepIndex < timesteps.data.length - 1;
 
   const polygonLayers = usePolygonLayers();
 
@@ -142,7 +143,7 @@ const GriddedControls = () => {
     const match = variables.data.find((v) => teehrName(v) === wanted);
     dispatch({
       type: ActionTypes.UPDATE_MAP_FILTERS,
-      payload: { variable: match ?? variables.data[0], timestepIndex: 0 },
+      payload: { variable: match ?? variables.data[0] },
     });
   }, [dataset, variable, variables.data, variableAttrs.data, dispatch]);
 
@@ -162,46 +163,29 @@ const GriddedControls = () => {
   }, [timesteps.data]);
 
   const currentDay = currentTimestep.slice(0, 10);
+  // The chosen day when this dataset has no data on it and the map shows another
+  const missingDay =
+    selectedTime && currentDay && selectedTime.slice(0, 10) !== currentDay
+      ? selectedTime.slice(0, 10)
+      : null;
   const timeOptions = (indicesByDay.get(currentDay) ?? []).map((i) => ({
     value: String(i),
     label: timesteps.data[i].slice(11, 16),
   }));
 
-  // Jump to the timestep nearest a time; times are naive UTC
-  const selectNearestTimestep = (time: string) => {
-    if (timesteps.data.length === 0) return;
-    const picked = parseUtcTime(time);
-    let closestIdx = 0;
-    let closestDiff = Infinity;
-    timesteps.data.forEach((ts, i) => {
-      const diff = Math.abs(parseUtcTime(ts) - picked);
-      if (diff < closestDiff) {
-        closestDiff = diff;
-        closestIdx = i;
-      }
-    });
-    dispatch({ type: ActionTypes.UPDATE_MAP_FILTERS, payload: { timestepIndex: closestIdx } });
-  };
-
-  // A picked day keeps the current time of day when that day has it. A typed day without
-  // data (the calendar can't pick one) snaps to the nearest timestep.
-  const selectDay = (day: string | null) => {
-    if (!day) return;
-    const timeOfDay = currentTimestep.slice(10);
-    const indices = indicesByDay.get(day);
-    if (!indices) {
-      selectNearestTimestep(day + timeOfDay);
-      return;
-    }
-    const sameTime = indices.find((i) => timesteps.data[i].slice(10) === timeOfDay);
-    dispatch({
-      type: ActionTypes.UPDATE_MAP_FILTERS,
-      payload: { timestepIndex: sameTime ?? indices[0] },
-    });
-  };
-
   const updateMapFilters = (payload: Partial<typeof mapFilters>) =>
     dispatch({ type: ActionTypes.UPDATE_MAP_FILTERS, payload });
+
+  // The chosen time carries over to other datasets and variables, each showing its closest
+  const selectTime = (time: string | undefined) => {
+    if (time) updateMapFilters({ selectedTime: time });
+  };
+
+  // A picked day keeps the time of day the map shows. A typed day without data (the
+  // calendar can't pick one) shows the closest timestep.
+  const selectDay = (day: string | null) => {
+    if (day) selectTime(day + (currentTimestep.slice(10) || 'T00:00:00'));
+  };
 
   return (
     <Stack gap="sm" p={4}>
@@ -210,7 +194,11 @@ const GriddedControls = () => {
         placeholder="Select dataset…"
         data={datasets.data}
         value={dataset}
-        onChange={(selected) => updateMapFilters({ dataset: selected, timestepIndex: 0 })}
+        // Keeps the date on screen, chosen or not, so the new dataset shows the same date
+        // or says it has none
+        onChange={(selected) =>
+          updateMapFilters({ dataset: selected, selectedTime: selectedTime ?? timestep })
+        }
         allowDeselect={false}
         disabled={datasets.data.length === 0}
       />
@@ -223,7 +211,7 @@ const GriddedControls = () => {
           label: teehrMapping(v, variableAttrs.data?.[v]).variable,
         }))}
         value={variable}
-        onChange={(selected) => updateMapFilters({ variable: selected, timestepIndex: 0 })}
+        onChange={(selected) => updateMapFilters({ variable: selected })}
         allowDeselect={false}
         disabled={!dataset || variables.data.length === 0}
       />
@@ -233,7 +221,7 @@ const GriddedControls = () => {
           <ActionIcon
             variant="default"
             size="input-sm"
-            onClick={() => updateMapFilters({ timestepIndex: timestepIndex - 1 })}
+            onClick={() => selectTime(timesteps.data[timestepIndex - 1])}
             disabled={!canStepBack}
             aria-label="Previous time step"
           >
@@ -259,7 +247,7 @@ const GriddedControls = () => {
               aria-label="Time of day (UTC)"
               data={timeOptions}
               value={String(timestepIndex)}
-              onChange={(value) => value && updateMapFilters({ timestepIndex: Number(value) })}
+              onChange={(value) => value && selectTime(timesteps.data[Number(value)])}
               allowDeselect={false}
               disabled={timeOptions.length === 0}
               className={styles.timeSelect}
@@ -268,7 +256,7 @@ const GriddedControls = () => {
           <ActionIcon
             variant="default"
             size="input-sm"
-            onClick={() => updateMapFilters({ timestepIndex: timestepIndex + 1 })}
+            onClick={() => selectTime(timesteps.data[timestepIndex + 1])}
             disabled={!canStepForward}
             aria-label="Next time step"
           >
@@ -276,8 +264,24 @@ const GriddedControls = () => {
           </ActionIcon>
         </Group>
         {timesteps.data.length > 0 && (
-          <Text size="xs" c="dimmed" mt={2}>
-            {timestepIndex + 1} / {timesteps.data.length}
+          <Group justify="space-between" mt={2}>
+            <Text size="xs" c="dimmed">
+              {timestepIndex + 1} / {timesteps.data.length}
+            </Text>
+            {/* Clears the chosen date: the map shows this dataset's most recent */}
+            <Button
+              variant="subtle"
+              size="compact-xs"
+              onClick={() => updateMapFilters({ selectedTime: null })}
+              disabled={!canStepForward}
+            >
+              Latest
+            </Button>
+          </Group>
+        )}
+        {missingDay && (
+          <Text size="xs" c="dimmed">
+            {`No data on ${missingDay}; showing ${currentDay} (${describeDayGap(missingDay, currentDay)}).`}
           </Text>
         )}
       </Input.Wrapper>

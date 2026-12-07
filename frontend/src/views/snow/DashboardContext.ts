@@ -43,7 +43,7 @@ export const initialState: DashboardState = {
   mapFilters: {
     dataset: null,
     variable: null,
-    timestepIndex: 0,
+    selectedTime: null,
     colorRamp: 'raster/plasma',
     colorRampMin: 0,
     colorRampMax: 100,
