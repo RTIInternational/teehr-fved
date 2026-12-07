@@ -1,6 +1,6 @@
-// Empty datasets means the map's active dataset; null dates mean up to 3 years before the map's date
+// Null datasets means all of them; null dates mean up to 3 years before the map's date
 export type GriddedTimeseriesFilters = {
-  datasets: string[];
+  datasets: string[] | null;
   start_date: string | null;
   end_date: string | null;
 };

@@ -19,13 +19,11 @@ const toDay = (datetime: string | null) => datetime?.slice(0, 10) ?? null;
 export type GriddedTimeseriesControlsProps = {
   timeseriesFilters: GriddedTimeseriesFilters;
   updateTimeseriesFilters: (patch: Partial<GriddedTimeseriesFilters>) => void;
-  activeDataset: string | null;
 };
 
 const GriddedTimeseriesControls = ({
   timeseriesFilters,
   updateTimeseriesFilters,
-  activeDataset,
 }: GriddedTimeseriesControlsProps) => {
   const datasets = useDatasets();
   const { start_date, end_date } = timeseriesFilters;
@@ -43,7 +41,7 @@ const GriddedTimeseriesControls = ({
           loading={datasets.isLoading}
           disabled={datasets.isLoading}
           data={datasets.data}
-          value={timeseriesDatasets(timeseriesFilters, activeDataset)}
+          value={timeseriesDatasets(timeseriesFilters, datasets.data)}
           onChange={(selected) => updateTimeseriesFilters({ datasets: selected })}
           placeholder="Select datasets..."
         />

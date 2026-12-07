@@ -8,9 +8,13 @@ import { teehrMapping } from '@/shared/api/gridded/variableAttrs';
 import FilterSidebarLayout from '@/shared/components/FilterSidebarLayout';
 import { useFilterSidebar } from '@/shared/hooks/useFilterSidebar';
 import { usePlotResize } from '@/shared/hooks/usePlotResize';
+import { useDatasets } from '@/shared/queries/gridded/datasets';
 import { useEdrTimeseries } from '@/shared/queries/gridded/edr';
 import { usePolygonTimeseries } from '@/shared/queries/gridded/polygonTimeseries';
-import { variableAttrsQueryOptions } from '@/shared/queries/gridded/variableAttrs';
+import {
+  useVariableAttrs,
+  variableAttrsQueryOptions,
+} from '@/shared/queries/gridded/variableAttrs';
 import { parseUtcTime, shortestStep } from '@/shared/utils/dates';
 import { formatUnitName, formatVariableName } from '@/shared/utils/formatters';
 import { seriesColor } from '@/shared/utils/plotColors';
@@ -62,11 +66,25 @@ const GriddedTimeseriesPanel = () => {
     if (request) sidebar.closeIfOverlay();
   }
 
-  const datasets = timeseriesDatasets(timeseriesFilters, mapFilters.dataset);
+  const allDatasets = useDatasets();
+  const datasets = timeseriesDatasets(timeseriesFilters, allDatasets.data);
+
+  // Every dataset plots the map's variable, matched by its teehr name (e.g. iSnobal's
+  // specific_mass for UA SWANN's SWE), once the map dataset's attributes load
+  const mapVariable = mapFilters.variable;
+  const mapVariableAttrs = useVariableAttrs(mapFilters.dataset);
+  const teehrVariable =
+    mapVariable && mapVariableAttrs.data
+      ? teehrMapping(mapVariable, mapVariableAttrs.data[mapVariable]).variable
+      : null;
+
+  // Until these load there is nothing to query yet, rather than no data
+  const inputsLoading = allDatasets.isLoading || mapVariableAttrs.isLoading;
+
   const series = useEdrTimeseries({
     ...timeseriesFilters,
     datasets,
-    preferredVariable: mapFilters.variable,
+    teehrVariable,
     lon: clickedPoint?.lon,
     lat: clickedPoint?.lat,
     anchor: clickedPoint?.time,
@@ -74,18 +92,12 @@ const GriddedTimeseriesPanel = () => {
   const variableAttrs = useQueries({
     queries: datasets.map((ds) => variableAttrsQueryOptions(ds)),
   });
-  // Mean areal values are in the warehouse under the variable's teehr name, once its attributes load
-  const mapVariable = mapFilters.variable;
-  const polygonVariable =
-    mapVariable && variableAttrs.every((q) => !q.isLoading)
-      ? teehrMapping(mapVariable, variableAttrs.map((q) => q.data?.[mapVariable]).find(Boolean))
-          .variable
-      : null;
+  // Mean areal values are in the warehouse under the variable's teehr name
   const polygonSeries = usePolygonTimeseries({
     ...timeseriesFilters,
     datasets,
     locationId: polygonQuery?.location_id,
-    variable: polygonVariable,
+    variable: teehrVariable,
     anchor: polygonQuery?.time,
   });
 
@@ -100,7 +112,7 @@ const GriddedTimeseriesPanel = () => {
           values: ts.timeseries.map((p) => p.value),
         })),
         notes: polygonSeries.error ? [polygonSeries.error.message] : [],
-        isLoading: polygonSeries.isLoading,
+        isLoading: inputsLoading || polygonSeries.isLoading,
       }
     : {
         plotted: series.flatMap((s, i) => {
@@ -120,10 +132,11 @@ const GriddedTimeseriesPanel = () => {
             },
           ];
         }),
+        // Datasets with nothing to plot here are left off without a note
         notes: series.flatMap((s) =>
-          s.skipped ? [s.skipped] : s.error ? [`${s.datasetId}: ${s.error}`] : []
+          s.noData ? [] : s.skipped ? [s.skipped] : s.error ? [`${s.datasetId}: ${s.error}`] : []
         ),
-        isLoading: series.some((s) => s.isLoading),
+        isLoading: inputsLoading || series.some((s) => s.isLoading),
       };
   usePlotResize(plotRef, !!request && !isLoading && plotted.length > 0);
 
@@ -184,6 +197,14 @@ const GriddedTimeseriesPanel = () => {
         </Text>
       </Stack>
     );
+  } else if (datasets.length === 0) {
+    plotBody = (
+      <Center h="100%">
+        <Text size="sm" c="dimmed">
+          No datasets selected. Choose datasets in the filters.
+        </Text>
+      </Center>
+    );
   } else if (plotted.length === 0) {
     plotBody = (
       <Stack h="100%" align="center" justify="center" gap="xs">
@@ -217,7 +238,6 @@ const GriddedTimeseriesPanel = () => {
           updateTimeseriesFilters={(patch) =>
             dispatch({ type: ActionTypes.UPDATE_TIMESERIES_FILTERS, payload: patch })
           }
-          activeDataset={mapFilters.dataset}
         />
       }
     >

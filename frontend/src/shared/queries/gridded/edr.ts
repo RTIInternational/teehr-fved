@@ -2,24 +2,37 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 
 import { MAX_TIMESERIES_POINTS } from '@/shared/api/gridded/client';
 import { fetchGriddedEdrPoint, fetchGriddedEdrTimeseries } from '@/shared/api/gridded/edr';
+import { teehrMapping, type VariableAttrs } from '@/shared/api/gridded/variableAttrs';
 import type { DatasetTimeseries } from '@/shared/types/gridded/edr';
-import type { GriddedTimeseriesFilters } from '@/shared/types/gridded/timeseries';
+import { daysBefore } from '@/shared/utils/dates';
 
 import { timestepsQueryOptions } from './timesteps';
+import { variableAttrsQueryOptions } from './variableAttrs';
 import { variablesQueryOptions } from './variables';
 
-// Default span without dates: about 3 years of daily steps
-const DEFAULT_SPAN_STEPS = 3 * 365;
+// Default span without dates: 3 years up to the map's date, the same for every dataset
+const DEFAULT_SPAN_DAYS = 3 * 365;
 
-type EdrTimeseriesArgs = GriddedTimeseriesFilters & {
-  preferredVariable: string | null;
+type EdrTimeseriesArgs = {
+  datasets: string[];
+  // The teehr name of the variable to plot; each dataset plots its own variable with that name
+  teehrVariable: string | null;
+  start_date: string | null;
+  end_date: string | null;
   lon?: number;
   lat?: number;
   // End of the default span: the map's date when the point was clicked
   anchor?: string;
 };
 
-type SeriesPlan = { variable: string | null; start?: string; end?: string; skipped?: string };
+// noData: nothing to plot (no such variable, or no data in the span), so the dataset is left off
+type SeriesPlan = {
+  variable: string | null;
+  start?: string;
+  end?: string;
+  skipped?: string;
+  noData?: boolean;
+};
 
 // datetime-local values omit seconds; dataset timestamps include them
 const withSeconds = (value: string) => (value.length === 16 ? `${value}:00` : value);
@@ -27,36 +40,31 @@ const withSeconds = (value: string) => (value.length === 16 ? `${value}:00` : va
 const planSeries = (
   datasetId: string,
   variables: string[],
+  attrs: VariableAttrs | undefined,
   timesteps: string[],
-  preferredVariable: string | null,
+  teehrVariable: string | null,
   startDate: string | null,
   endDate: string | null,
   anchor: string | undefined
 ): SeriesPlan => {
   const variable =
-    preferredVariable && variables.includes(preferredVariable)
-      ? preferredVariable
-      : (variables[0] ?? null);
-  if (timesteps.length === 0) return { variable };
+    variables.find((v) => teehrMapping(v, attrs?.[v]).variable === teehrVariable) ?? null;
+  if (!variable || timesteps.length === 0) return { variable, noData: true };
 
   const first = timesteps[0];
   const last = timesteps[timesteps.length - 1];
-  if (!startDate && !endDate) {
-    const upTo = anchor ? timesteps.filter((t) => t <= anchor) : timesteps;
-    if (upTo.length === 0)
-      return { variable, skipped: `${datasetId}: no data on or before ${anchor}` };
-    return {
-      variable,
-      start: upTo[Math.max(0, upTo.length - DEFAULT_SPAN_STEPS)],
-      end: upTo[upTo.length - 1],
-    };
-  }
+  const useDefaultSpan = !startDate && !endDate;
+  const end = endDate ? withSeconds(endDate) : useDefaultSpan ? (anchor ?? last) : last;
+  const start = startDate
+    ? withSeconds(startDate)
+    : useDefaultSpan
+      ? daysBefore(end, DEFAULT_SPAN_DAYS)
+      : first;
 
-  const start = startDate ? withSeconds(startDate) : first;
-  const end = endDate ? withSeconds(endDate) : last;
   const steps = timesteps.filter((t) => t >= start && t <= end).length;
-  if (steps === 0) return { variable, skipped: `${datasetId}: no data in the selected span` };
-  if (steps > MAX_TIMESERIES_POINTS) {
+  if (steps === 0) return { variable, noData: true };
+  // The step limit applies to picked dates only, as before; the default span is always fetched
+  if (!useDefaultSpan && steps > MAX_TIMESERIES_POINTS) {
     return {
       variable,
       skipped: `${datasetId}: span covers ${steps.toLocaleString()} steps; max ${MAX_TIMESERIES_POINTS.toLocaleString()}`,
@@ -67,7 +75,7 @@ const planSeries = (
 
 export const useEdrTimeseries = ({
   datasets,
-  preferredVariable,
+  teehrVariable,
   lon,
   lat,
   start_date,
@@ -75,13 +83,15 @@ export const useEdrTimeseries = ({
   anchor,
 }: EdrTimeseriesArgs): DatasetTimeseries[] => {
   const variables = useQueries({ queries: datasets.map((ds) => variablesQueryOptions(ds)) });
+  const attrs = useQueries({ queries: datasets.map((ds) => variableAttrsQueryOptions(ds)) });
   const timesteps = useQueries({ queries: datasets.map((ds) => timestepsQueryOptions(ds)) });
   const plans = datasets.map((ds, i) =>
     planSeries(
       ds,
       variables[i].data ?? [],
+      attrs[i].data,
       timesteps[i].data ?? [],
-      preferredVariable,
+      teehrVariable,
       start_date,
       end_date,
       anchor
@@ -103,9 +113,11 @@ export const useEdrTimeseries = ({
     datasetId,
     variable: plans[i].variable,
     data: series[i].data,
-    error: (variables[i].error ?? timesteps[i].error ?? series[i].error)?.message,
+    error: (variables[i].error ?? attrs[i].error ?? timesteps[i].error ?? series[i].error)?.message,
     skipped: plans[i].skipped,
-    isLoading: variables[i].isLoading || timesteps[i].isLoading || series[i].isLoading,
+    noData: plans[i].noData,
+    isLoading:
+      variables[i].isLoading || attrs[i].isLoading || timesteps[i].isLoading || series[i].isLoading,
   }));
 };
 
