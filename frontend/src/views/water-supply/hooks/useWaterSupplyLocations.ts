@@ -4,7 +4,7 @@ import type { Feature, FeatureCollection, Point } from 'geojson';
 import { getLocationCrosswalks } from '@/shared/api/crosswalks';
 import { getLocationsGeojson } from '@/shared/api/locations';
 
-import { WATER_SUPPLY_SOURCE_PREFIXES } from '../sources';
+import { WATER_SUPPLY_SOURCES, WATER_SUPPLY_SOURCE_PREFIXES, getSource } from '../sources';
 
 export type WaterSupplyLocations = {
   /** One point per site, with `primary_location_id`, `name` and `secondary_location_id` properties. */
@@ -29,7 +29,11 @@ const fetchWaterSupplyLocations = async (): Promise<WaterSupplyLocations> => {
   for (const { primary_location_id, secondary_location_id } of crosswalks) {
     (sourceIdsByLocation[primary_location_id] ??= []).push(secondary_location_id);
   }
-  Object.values(sourceIdsByLocation).forEach((ids) => ids.sort());
+  // In source order, as the panels list sources, then by ID
+  const sourceRank = (id: string) => WATER_SUPPLY_SOURCES.indexOf(getSource(id)!);
+  Object.values(sourceIdsByLocation).forEach((ids) =>
+    ids.sort((a, b) => sourceRank(a) - sourceRank(b) || a.localeCompare(b))
+  );
 
   const locationIds = Object.keys(sourceIdsByLocation);
   if (locationIds.length === 0) {
