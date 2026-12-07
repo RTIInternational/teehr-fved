@@ -1,4 +1,13 @@
-import { AppShell, Center, Divider, Image, NavLink, ScrollArea, Text } from '@mantine/core';
+import {
+  AppShell,
+  Center,
+  Divider,
+  Image,
+  NavLink,
+  ScrollArea,
+  Text,
+  Tooltip,
+} from '@mantine/core';
 import { IconExternalLink } from '@tabler/icons-react';
 import { NavLink as RouterLink } from 'react-router-dom';
 
@@ -46,13 +55,20 @@ export const NavBar = () => {
           {newViews.map((view) => {
             const ViewIcon = view.icon;
             return (
-              <NavLink
+              <Tooltip
                 key={view.id}
-                renderRoot={(props) => <RouterLink to={view.path} {...props} />}
-                label={view.label}
-                disabled={view.disabled}
-                leftSection={<ViewIcon size={20} />}
-              />
+                label={view.summary}
+                position="right"
+                withArrow
+                openDelay={300}
+              >
+                <NavLink
+                  renderRoot={(props) => <RouterLink to={view.path} {...props} />}
+                  label={view.label}
+                  disabled={view.disabled}
+                  leftSection={<ViewIcon size={20} />}
+                />
+              </Tooltip>
             );
           })}
         </div>
