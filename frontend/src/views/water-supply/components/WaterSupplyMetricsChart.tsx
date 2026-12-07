@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 
 import { usePlotResize } from '@/shared/hooks/usePlotResize';
 import { usePlotScheme } from '@/shared/hooks/usePlotScheme';
-import { PLOT_THEMES, plotConfig, plotLayout } from '@/shared/utils/plotLayout';
+import { PLOT_THEMES, plotConfig, plotLayout, type PlotScheme } from '@/shared/utils/plotLayout';
 
 import { WATER_SUPPLY_SOURCES, getSourceColor, type WaterSupplySource } from '../sources';
 import {
@@ -27,7 +27,8 @@ type WaterSupplyMetricsChartProps = {
 
 const sourceTrace = (
   { source, byIssueMonth }: MetricsChartSeries,
-  metric: MetricDefinition
+  metric: MetricDefinition,
+  scheme: PlotScheme
 ): Partial<Plotly.PlotData> => {
   const points = ISSUE_MONTHS.map((month) => {
     const metrics = byIssueMonth.get(month);
@@ -35,7 +36,7 @@ const sourceTrace = (
   });
   const isBelowFloor = (value: number | null) =>
     value !== null && metric.floor !== undefined && value < metric.floor;
-  const color = getSourceColor(source);
+  const color = getSourceColor(source, scheme);
 
   return {
     type: 'scatter',
@@ -106,7 +107,7 @@ export const WaterSupplyMetricsChart = ({ series, metric }: WaterSupplyMetricsCh
 
     Plotly.react(
       element,
-      series.map((entry) => sourceTrace(entry, metric)),
+      series.map((entry) => sourceTrace(entry, metric, scheme)),
       layout,
       plotConfig({ displayModeBar: 'hover' })
     ).catch((error) => console.error('WaterSupplyMetricsChart: Failed to render plot', error));

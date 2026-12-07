@@ -176,7 +176,7 @@ const GriddedTimeseriesPanel = () => {
       mode: 'lines+markers',
       connectgaps: false,
       marker: { size: 4 },
-      line: { color: seriesColor(i) },
+      line: { color: seriesColor(scheme, i) },
       hovertemplate:
         '<b>%{fullData.name}</b><br>' +
         'Date: %{x}<br>' +

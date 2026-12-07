@@ -8,9 +8,15 @@ import { PLOT_THEMES, plotConfig, plotLayout, type PlotScheme } from '@/shared/u
 import { WATER_SUPPLY_SOURCES, getSourceColor, type WaterSupplySource } from '../sources';
 import { memberExceedance, type ForecastWindow, type VolumePoint } from '../utils/volumes';
 
-const BAND_OPACITY = [0.15, 0.3];
-/** Band opacity when sources are compared, low enough that overlaps stay readable. */
-const COMPARE_BAND_OPACITY = 0.12;
+/**
+ * Band opacities, outermost first, and when sources are compared (low enough
+ * that overlaps stay readable). About 1.5x in dark mode, where a faint fill
+ * barely separates from the background.
+ */
+const BAND_OPACITY: Record<PlotScheme, { bands: number[]; compare: number }> = {
+  light: { bands: [0.15, 0.3], compare: 0.12 },
+  dark: { bands: [0.22, 0.4], compare: 0.18 },
+};
 /** Sources issuing at most this often get a marker at each issue. */
 const MARKER_MAX_ISSUES = 24;
 
@@ -105,9 +111,10 @@ const detailedForecastTraces = (
   const banded = new Set(bands.flatMap(({ high, low }) => [high, low]));
 
   bands.forEach((band, index) => {
-    const opacity = BAND_OPACITY[Math.min(index, BAND_OPACITY.length - 1)];
+    const { bands: opacities } = BAND_OPACITY[scheme];
+    const opacity = opacities[Math.min(index, opacities.length - 1)];
     traces.push(
-      ...bandTraces(members, band, getSourceColor(source, opacity), {
+      ...bandTraces(members, band, getSourceColor(source, scheme, opacity), {
         name: band.label,
         group: band.label,
         show: true,
@@ -134,10 +141,10 @@ const detailedForecastTraces = (
         legendgroup: isMinMax ? 'min-max' : member,
         showlegend: !isMinMax || member === 'max' || !memberNames.includes('max'),
         line: isMedian
-          ? { color: getSourceColor(source), width: 2.5 }
+          ? { color: getSourceColor(source, scheme), width: 2.5 }
           : isMinMax
             ? { color: PLOT_THEMES[scheme].muted, width: 1, dash: 'dot' }
-            : { color: getSourceColor(source), width: 1, dash: 'dash' },
+            : { color: getSourceColor(source, scheme), width: 1, dash: 'dash' },
         marker: { size: 5 },
         hovertemplate: hover(exceedanceLabel(member)),
       });
@@ -153,7 +160,8 @@ const detailedForecastTraces = (
  */
 const comparedForecastTraces = (
   { source, forecastWindow: { members } }: ChartSeries,
-  focused: boolean
+  focused: boolean,
+  scheme: PlotScheme
 ) => {
   const traces: Trace[] = [];
   const [outerBand] = memberBands(Object.keys(members));
@@ -166,7 +174,7 @@ const comparedForecastTraces = (
       ...bandTraces(
         members,
         outerBand,
-        getSourceColor(source, COMPARE_BAND_OPACITY),
+        getSourceColor(source, scheme, BAND_OPACITY[scheme].compare),
         // The median carries the legend entry when there is one.
         { ...legend, show: !members.p50 },
         `${source.label} `
@@ -181,7 +189,7 @@ const comparedForecastTraces = (
       name: legend.name,
       legendgroup: legend.group,
       legendrank,
-      line: { color: getSourceColor(source), width: focused ? 2.5 : 1.5 },
+      line: { color: getSourceColor(source, scheme), width: focused ? 2.5 : 1.5 },
       marker: { size: focused ? 5 : 4 },
       hovertemplate: hover(`${source.label} median`),
     });
@@ -243,7 +251,9 @@ const buildTraces = (
             (a, b) =>
               Number(a.source.prefix === focusedPrefix) - Number(b.source.prefix === focusedPrefix)
           )
-          .flatMap((entry) => comparedForecastTraces(entry, entry.source.prefix === focusedPrefix));
+          .flatMap((entry) =>
+            comparedForecastTraces(entry, entry.source.prefix === focusedPrefix, scheme)
+          );
 
   const dates = [...forecastTraces, ...observedTraces(observed, null, scheme)]
     .flatMap((trace) => (trace.x as string[] | undefined) ?? [])

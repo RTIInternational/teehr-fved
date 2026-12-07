@@ -3,13 +3,13 @@ import type Plotly from 'plotly.js-dist-min';
 
 import { FvedTheme } from '@/theme';
 
-import { SERIES_COLORS } from './plotColors';
+import { SERIES_COLORS, type PlotScheme } from './plotColors';
+
+export type { PlotScheme };
 
 // Plotly needs literal values, so these come from the theme rather than its CSS variables.
 const FONT_FAMILY = FvedTheme.fontFamily ?? DEFAULT_THEME.fontFamily;
 const { gray, dark } = DEFAULT_THEME.colors;
-
-export type PlotScheme = 'light' | 'dark';
 
 type PlotTheme = {
   /** Axis titles, tick labels, legend and hover text. */
@@ -42,7 +42,7 @@ export const PLOT_THEMES: Record<PlotScheme, PlotTheme> = {
   },
   dark: {
     text: dark[0],
-    grid: dark[4],
+    grid: dark[5],
     axis: dark[3],
     surface: dark[6],
     modebar: dark[2],
@@ -54,9 +54,9 @@ export const PLOT_THEMES: Record<PlotScheme, PlotTheme> = {
 
 type Layout = Partial<Plotly.Layout>;
 
-const baseLayout = (theme: PlotTheme): Layout => ({
+const baseLayout = (scheme: PlotScheme, theme: PlotTheme): Layout => ({
   font: { family: FONT_FAMILY, size: 12, color: theme.text },
-  colorway: SERIES_COLORS,
+  colorway: [...SERIES_COLORS[scheme]],
   paper_bgcolor: 'rgba(0, 0, 0, 0)',
   plot_bgcolor: 'rgba(0, 0, 0, 0)',
   autosize: true,
@@ -111,7 +111,7 @@ const BASE_MARGIN: Partial<Plotly.Margin> = { t: 8, r: 16, b: 8, l: 8 };
 export const plotLayout = (scheme: PlotScheme, overrides: Layout = {}): Layout => {
   const theme = PLOT_THEMES[scheme];
   return {
-    ...baseLayout(theme),
+    ...baseLayout(scheme, theme),
     ...overrides,
     xaxis: { ...baseAxis(theme), ...overrides.xaxis },
     yaxis: { ...baseAxis(theme), ...overrides.yaxis },

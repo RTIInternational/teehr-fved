@@ -7,7 +7,10 @@ import type { MapLocation } from '@/shared/types/locations';
 import type { TimeseriesFilters, TimeseriesResult } from '@/shared/types/timeseries';
 import { formatVariableName, formatUnitName, getYAxisTitle } from '@/shared/utils/formatters';
 import { seriesColor } from '@/shared/utils/plotColors';
-import { PLOT_THEMES, plotConfig, plotLayout } from '@/shared/utils/plotLayout';
+import { PLOT_THEMES, plotConfig, plotLayout, type PlotScheme } from '@/shared/utils/plotLayout';
+
+/** The oldest forecast's opacity; higher in dark mode, where faded lines sink into the background. */
+const OLDEST_FORECAST_OPACITY: Record<PlotScheme, number> = { light: 0.25, dark: 0.4 };
 
 type PlotlyChartProps = {
   primaryData: TimeseriesResult;
@@ -106,8 +109,8 @@ const PlotlyChart = ({
         if (!sortedRefTimes || sortedRefTimes.length <= 1) return 1.0;
         const index = sortedRefTimes.indexOf(refTime);
         if (index === -1) return 1.0;
-        // Map from 0.25 (oldest) to 1.0 (newest)
-        const minOpacity = 0.25;
+        // Map from the oldest's opacity to 1.0 (newest)
+        const minOpacity = OLDEST_FORECAST_OPACITY[scheme];
         const maxOpacity = 1.0;
         return minOpacity + (index / (sortedRefTimes.length - 1)) * (maxOpacity - minOpacity);
       };
@@ -140,7 +143,7 @@ const PlotlyChart = ({
 
             // Get base color for this configuration and calculate opacity
             const opacity = getOpacity(configName, series.reference_time);
-            const rgbaColor = seriesColor(configColorMap.get(configName) ?? 0, opacity);
+            const rgbaColor = seriesColor(scheme, configColorMap.get(configName) ?? 0, opacity);
 
             const trace = {
               x: series.timeseries.map((d) => d.value_time),
