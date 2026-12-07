@@ -1,13 +1,20 @@
-import { Button, Stack, Text } from '@mantine/core';
+import { Button, SimpleGrid, Stack, Text } from '@mantine/core';
+import { DateInput } from '@mantine/dates';
 
-import DateRangeInputs from '@/shared/components/DateRangeInputs';
 import MultiSelectDropdown from '@/shared/components/MultiSelectDropdown';
 import { useDatasets } from '@/shared/queries/gridded/datasets';
 import type { GriddedTimeseriesFilters } from '@/shared/types/gridded/timeseries';
+import { parseFullDate } from '@/shared/utils/dates';
 
 import { DEFAULT_TIMESERIES_FILTERS, timeseriesDatasets } from '../DashboardContext';
 
 import styles from './GriddedTimeseriesControls.module.css';
+
+// The filters hold naive UTC datetimes; a picked range covers whole days, through
+// the end of the end date.
+const toDayStart = (day: string | null) => (day ? `${day}T00:00:00` : null);
+const toDayEnd = (day: string | null) => (day ? `${day}T23:59:59` : null);
+const toDay = (datetime: string | null) => datetime?.slice(0, 10) ?? null;
 
 export type GriddedTimeseriesControlsProps = {
   timeseriesFilters: GriddedTimeseriesFilters;
@@ -41,13 +48,28 @@ const GriddedTimeseriesControls = ({
           placeholder="Select datasets..."
         />
 
-        <DateRangeInputs
-          start={start_date}
-          end={end_date}
-          onStartChange={(value) => updateTimeseriesFilters({ start_date: value })}
-          onEndChange={(value) => updateTimeseriesFilters({ end_date: value })}
-          error={rangeError}
-        />
+        {/* Side by side once the sidebar is wide enough for both */}
+        <SimpleGrid type="container" cols={{ base: 1, '448px': 2 }} spacing="sm">
+          <DateInput
+            label="Start Date (UTC)"
+            valueFormat="YYYY-MM-DD"
+            dateParser={parseFullDate}
+            placeholder="YYYY-MM-DD"
+            value={toDay(start_date)}
+            onChange={(day) => updateTimeseriesFilters({ start_date: toDayStart(day) })}
+            clearable
+          />
+          <DateInput
+            label="End Date (UTC)"
+            valueFormat="YYYY-MM-DD"
+            dateParser={parseFullDate}
+            placeholder="YYYY-MM-DD"
+            value={toDay(end_date)}
+            onChange={(day) => updateTimeseriesFilters({ end_date: toDayEnd(day) })}
+            clearable
+            error={rangeError}
+          />
+        </SimpleGrid>
         <Text size="xs" c="dimmed">
           Leave dates empty for up to 3 years before the map&apos;s date (max span 20 years).
         </Text>

@@ -230,3 +230,8 @@ export const parseUtcTime = (time: string) =>
 // Shortest interval between consecutive times in milliseconds; Infinity for fewer than two
 export const shortestStep = (ms: number[]) =>
   ms.reduce((min, t, i) => (i > 0 ? Math.min(min, t - ms[i - 1]) : min), Infinity);
+
+// For DateInput's dateParser: only a complete YYYY-MM-DD counts as typed input, so
+// partial text ("2020", "2020-0") doesn't apply while the user is still typing.
+export const parseFullDate = (value: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) ? value : null;

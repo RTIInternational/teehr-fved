@@ -22,18 +22,13 @@ import { usePolygonLayers } from '@/shared/queries/gridded/tiles';
 import { useTimesteps } from '@/shared/queries/gridded/timesteps';
 import { useVariableAttrs } from '@/shared/queries/gridded/variableAttrs';
 import { useVariables } from '@/shared/queries/gridded/variables';
-import { parseUtcTime, shortestStep } from '@/shared/utils/dates';
+import { parseFullDate, parseUtcTime, shortestStep } from '@/shared/utils/dates';
 
 import { useDashboard, ActionTypes } from '../DashboardContext';
 import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
 import { OVERLAY_LAYERS } from '../utils/overlayLayers';
 
 import styles from './GriddedControls.module.css';
-
-// Only a complete YYYY-MM-DD counts as typed input, so partial text ("2020", "2020-0")
-// doesn't jump the map while the user is still typing.
-const parseFullDate = (value: string) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) ? value : null;
 
 const COLOR_RAMPS = [
   { label: 'Plasma', value: 'raster/plasma' },
