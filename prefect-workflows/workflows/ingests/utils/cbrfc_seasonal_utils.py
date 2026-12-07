@@ -6,6 +6,7 @@ water supply forecasts and observations for use in the Prefect workflow.
 
 import logging
 import re
+import sys
 from datetime import datetime
 from typing import Tuple
 
@@ -22,11 +23,28 @@ logger = logging.getLogger(__name__)
 
 # CBRFC API Configuration
 CBRFC_SEASONAL_WSUP_URL = "https://www.cbrfc.noaa.gov/wsup/graph/esptxt.py"
-SIM_CONFIGURATION_NAME = "cbrfc_unregulated_official_forecast"
+SIM_OFFICIAL_CONFIGURATION_NAME = "cbrfc_unregulated_official_forecast"
+SIM_ESP_CONFIGURATION_NAME = "cbrfc_unregulated_esp_forecast"
 OBS_CONFIGURATION_NAME = "cbrfc_unregulated_observed"
 SEASONAL_WSUP_UNIT_NAME = "m^3"
 KAF_TO_CUBIC_METERS = 1000 * 1233.48184
 OBS_RAW_KEY = "Obs"
+
+# Ensemble member to configuration mapping
+MEMBER_CONFIGURATION_MAP = {
+    "crx": SIM_OFFICIAL_CONFIGURATION_NAME,
+    "c30": SIM_OFFICIAL_CONFIGURATION_NAME,
+    "cmp": SIM_OFFICIAL_CONFIGURATION_NAME,
+    "c70": SIM_OFFICIAL_CONFIGURATION_NAME,
+    "crn": SIM_OFFICIAL_CONFIGURATION_NAME,
+    "max": SIM_ESP_CONFIGURATION_NAME,
+    "p10": SIM_ESP_CONFIGURATION_NAME,
+    "p30": SIM_ESP_CONFIGURATION_NAME,
+    "p50": SIM_ESP_CONFIGURATION_NAME,
+    "p70": SIM_ESP_CONFIGURATION_NAME,
+    "p90": SIM_ESP_CONFIGURATION_NAME,
+    "min": SIM_ESP_CONFIGURATION_NAME,
+}
 
 # Schema column management
 sim_cols_raw = list(secondary_timeseries_schema(type="pandas").columns.keys())
@@ -216,11 +234,11 @@ def _extract_forecast_timeseries(
             pd.to_numeric(series_df[column], errors="coerce")
             * KAF_TO_CUBIC_METERS
         ).round(3)
+        
         series_df = series_df.dropna(subset=[column]).reset_index(drop=True)
         
         if not series_df.empty:
             timeseries[column] = series_df
-            logger.debug(f"Extracted forecast column '{column}': {len(series_df)} rows")
 
     return timeseries
 
@@ -309,8 +327,9 @@ def _format_forecast_data(
         Formatted dataframe matching secondary_timeseries schema
     """
     frames = []
-
+    
     for member_name, timeseries_df in forecast_timeseries.items():
+        
         if timeseries_df.empty:
             continue
 
@@ -321,6 +340,12 @@ def _format_forecast_data(
         if member_name not in timeseries_df.columns:
             raise ValueError(
                 f"Expected value column '{member_name}' in {member_name} timeseries"
+            )
+
+        # Validate member is in known configuration map
+        if member_name not in MEMBER_CONFIGURATION_MAP:
+            raise ValueError(
+                f"Unknown ensemble member '{member_name}'. Valid members: {sorted(MEMBER_CONFIGURATION_MAP.keys())}"
             )
 
         # Convert timestamps from local time (America/Denver) to UTC
@@ -344,7 +369,7 @@ def _format_forecast_data(
                     errors="raise",
                 ).astype(float),
                 "variable_name": variable_name,
-                "configuration_name": SIM_CONFIGURATION_NAME,
+                "configuration_name": MEMBER_CONFIGURATION_MAP[member_name],
                 "unit_name": SEASONAL_WSUP_UNIT_NAME,
                 "location_id": f"cbrfc-{location_id}",
                 "member": member_name,
@@ -352,10 +377,12 @@ def _format_forecast_data(
         )
         frames.append(formatted[SIM_SCHEMA_COLUMNS])
 
-    if not frames:
+    # Return empty dataframe if no data was formatted
         return pd.DataFrame(columns=SIM_SCHEMA_COLUMNS)
 
-    return pd.concat(frames, ignore_index=True)
+    result_df = pd.concat(frames, ignore_index=True)
+    return result_df
+
 
 
 def _format_observed_data(
@@ -430,7 +457,8 @@ def _format_observed_data(
 def _process_seasonal_wsup_site_data(
     location_id: str,
     forecast_df: pd.DataFrame,
-    variable_name: str,
+    forecast_variable_name: str,
+    observed_variable_name: str,
     value_time: pd.Timestamp,
 ) -> dict[str, pd.DataFrame]:
     """Process raw seasonal forecast data for one location into sim and obs DataFrames.
@@ -441,8 +469,10 @@ def _process_seasonal_wsup_site_data(
         Location ID
     forecast_df : pd.DataFrame
         Raw parsed forecast DataFrame from CSV
-    variable_name : str
-        Variable name (e.g., "volume_0407_sum")
+    forecast_variable_name : str
+        Variable name for forecasts (e.g., "volume_0407_sum")
+    observed_variable_name : str
+        Variable name for observations (e.g., "volume_0407_cumsum")
     value_time : pd.Timestamp
         Value time for forecasts (forecast period start, Apr 1)
 
@@ -455,17 +485,17 @@ def _process_seasonal_wsup_site_data(
     forecast_timeseries = _extract_forecast_timeseries(forecast_df)
     obs_df_raw = _extract_observed_timeseries(forecast_df)
 
-    # Format to schema
+    # Format to schema with correct variable names
     sim_df = _format_forecast_data(
         forecast_timeseries,
         location_id,
-        variable_name,
+        forecast_variable_name,
         value_time,
     )
     obs_df = _format_observed_data(
         obs_df_raw,
         location_id,
-        variable_name,
+        observed_variable_name,
     )
 
     logger.debug(
@@ -562,6 +592,7 @@ def _fetch_seasonal_wsup_site_results(
         results[location_id] = _process_seasonal_wsup_site_data(
             location_id,
             forecast_df,
+            forecast_variable_name,
             observed_variable_name,
             value_time,
         )
