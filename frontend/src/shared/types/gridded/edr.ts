@@ -11,5 +11,7 @@ export type DatasetTimeseries = {
   data?: TimeseriesData;
   error?: string;
   skipped?: string;
+  /** Nothing to plot: no variable with the requested name, or no data in the span. */
+  noData?: boolean;
   isLoading: boolean;
 };

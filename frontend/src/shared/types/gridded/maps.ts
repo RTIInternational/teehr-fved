@@ -12,7 +12,8 @@ export type PolygonQuery = { location_id: string; name: string; time: string };
 export type MapFilters = {
   dataset: string | null;
   variable: string | null;
-  timestepIndex: number;
+  /** The time the user picked (naive UTC); null for the latest. Each dataset shows its closest. */
+  selectedTime: string | null;
   colorRamp: string;
   colorRampMin: number;
   colorRampMax: number;

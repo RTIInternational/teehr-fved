@@ -3,16 +3,14 @@ import { useEffect, useRef } from 'react';
 import { SNOW_DASHBOARD_DEFAULTS, selectDefault } from '@/config/dashboardDefaults';
 import { teehrMapping } from '@/shared/api/gridded/variableAttrs';
 import { useDatasets } from '@/shared/queries/gridded/datasets';
-import { useTimesteps } from '@/shared/queries/gridded/timesteps';
 import { useVariableAttrs } from '@/shared/queries/gridded/variableAttrs';
-import { useVariables } from '@/shared/queries/gridded/variables';
 
 import { ActionTypes, useDashboard } from '../DashboardContext';
 import { useGriddedVariableStyles } from './useGriddedVariableStyles';
 
 /**
- * Snow view defaults: the preferred SWE dataset when nothing is selected, the
- * latest timestep whenever the dataset changes, and per-variable color styles.
+ * Snow view defaults: the preferred SWE dataset when nothing is selected and
+ * per-variable color styles. The map shows the latest date until one is picked.
  * State present at mount is treated as the user's and left alone.
  */
 export const useSnowDefaults = () => {
@@ -20,8 +18,6 @@ export const useSnowDefaults = () => {
   const { dataset, variable } = state.mapFilters;
 
   const datasets = useDatasets();
-  const variables = useVariables(dataset);
-  const timesteps = useTimesteps(dataset);
   const variableAttrs = useVariableAttrs(dataset);
   const { resetStyles, applyVariableStyleIfNew } = useGriddedVariableStyles();
 
@@ -38,31 +34,9 @@ export const useSnowDefaults = () => {
         dataset: preferred,
         // A teehr name: GriddedControls picks the dataset's variable with it (else its first).
         variable: SNOW_DASHBOARD_DEFAULTS.preferredVariable,
-        timestepIndex: 0,
       },
     });
   }, [datasets.data, dispatch]);
-
-  // A dataset change, including the default above, waits for its timesteps and a
-  // valid variable (GriddedControls resets the index when it swaps the variable),
-  // then jumps to the latest timestep.
-  const baselineDatasetRef = useRef(dataset);
-  const latestPendingRef = useRef(false);
-  useEffect(() => {
-    if (dataset === baselineDatasetRef.current) return;
-    baselineDatasetRef.current = dataset;
-    latestPendingRef.current = dataset !== null;
-  }, [dataset]);
-
-  useEffect(() => {
-    if (!latestPendingRef.current || timesteps.data.length === 0) return;
-    if (!variable || !variables.data.includes(variable)) return;
-    latestPendingRef.current = false;
-    dispatch({
-      type: ActionTypes.UPDATE_MAP_FILTERS,
-      payload: { timestepIndex: timesteps.data.length - 1 },
-    });
-  }, [variable, variables.data, timesteps.data, dispatch]);
 
   // Ported from the legacy gridded Dashboard.
   useEffect(() => {

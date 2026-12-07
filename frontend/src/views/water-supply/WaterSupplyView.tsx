@@ -14,6 +14,7 @@ import { LocationSearch } from '@/views/components/LocationSearch';
 import { MapDataDock } from '@/views/components/MapDataDock';
 import { MapViewLayout } from '@/views/components/MapViewLayout';
 
+import { SourceIdBadges } from './components/SourceIdBadges';
 import { WaterSupplyForecastPanel } from './components/WaterSupplyForecastPanel';
 import { WaterSupplyMapLayers } from './components/WaterSupplyMapLayers';
 import { WaterSupplyMetricsPanel } from './components/WaterSupplyMetricsPanel';
@@ -107,7 +108,7 @@ const WaterSupplyContent = () => {
           icon={<IconMapPin size={18} style={{ flexShrink: 0 }} />}
           placeholder={!selectedLocation && 'Select a location on the map to view its forecasts.'}
           title={selectedLocation?.name}
-          subtitle={selectedLocation?.primary_location_id}
+          subtitle={sourceIds.length > 0 && <SourceIdBadges sourceIds={sourceIds} withTooltip />}
           onClose={() => selectLocation(null)}
           closeLabel="Clear selected location"
           sections={

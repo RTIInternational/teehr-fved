@@ -1,3 +1,4 @@
+import { Box } from '@mantine/core';
 import type { FeatureCollection, Point } from 'geojson';
 
 import { MapPopupField, MapPopupNote, MapPopupTitle } from '@/core/map';
@@ -5,13 +6,17 @@ import type { MapLocation } from '@/shared/types/locations';
 import { BRAND_COLORS } from '@/theme';
 import { LocationPointsLayer, type HoveredLocation } from '@/views/components/LocationPointsLayer';
 
+import { SourceIdBadges } from './SourceIdBadges';
+
 const LocationHoverContent = ({ hovered: { location } }: { hovered: HoveredLocation }) => {
   const [lon, lat] = location.coordinates;
   return (
     <>
       <MapPopupTitle>{location.name}</MapPopupTitle>
-      <MapPopupField label="ID">{location.primary_location_id}</MapPopupField>
-      <MapPopupField label="Sources">{location.secondary_location_id ?? 'N/A'}</MapPopupField>
+      {/* MapLibre hands back the source IDs joined into one string */}
+      <Box my={4}>
+        <SourceIdBadges sourceIds={location.secondary_location_id?.split(', ') ?? []} />
+      </Box>
       <MapPopupField label="Lat">{lat.toFixed(4)}</MapPopupField>
       <MapPopupField label="Lon">{lon.toFixed(4)}</MapPopupField>
       <MapPopupNote>Click to select</MapPopupNote>
