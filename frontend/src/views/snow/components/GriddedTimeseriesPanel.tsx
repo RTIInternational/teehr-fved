@@ -15,6 +15,7 @@ import {
   useVariableAttrs,
   variableAttrsQueryOptions,
 } from '@/shared/queries/gridded/variableAttrs';
+import type { GriddedTimeseriesFilters } from '@/shared/types/gridded/timeseries';
 import { parseUtcTime, shortestStep } from '@/shared/utils/dates';
 import { formatUnitName, formatVariableName } from '@/shared/utils/formatters';
 import { seriesColor } from '@/shared/utils/plotColors';
@@ -22,6 +23,7 @@ import { plotConfig, plotLayout } from '@/shared/utils/plotLayout';
 
 import { ActionTypes, timeseriesDatasets, useDashboard } from '../DashboardContext';
 import GriddedTimeseriesControls from './GriddedTimeseriesControls';
+import { GriddedTimeseriesRange } from './GriddedTimeseriesRange';
 
 import styles from './GriddedTimeseriesPanel.module.css';
 
@@ -65,6 +67,9 @@ const GriddedTimeseriesPanel = () => {
     setLastRequest(request);
     if (request) sidebar.closeIfOverlay();
   }
+
+  const updateTimeseriesFilters = (patch: Partial<GriddedTimeseriesFilters>) =>
+    dispatch({ type: ActionTypes.UPDATE_TIMESERIES_FILTERS, payload: patch });
 
   const allDatasets = useDatasets();
   const datasets = timeseriesDatasets(timeseriesFilters, allDatasets.data);
@@ -244,13 +249,18 @@ const GriddedTimeseriesPanel = () => {
       filters={
         <GriddedTimeseriesControls
           timeseriesFilters={timeseriesFilters}
-          updateTimeseriesFilters={(patch) =>
-            dispatch({ type: ActionTypes.UPDATE_TIMESERIES_FILTERS, payload: patch })
-          }
+          updateTimeseriesFilters={updateTimeseriesFilters}
         />
       }
     >
-      {plotBody}
+      <div className={styles.panel}>
+        <GriddedTimeseriesRange
+          timeseriesFilters={timeseriesFilters}
+          updateTimeseriesFilters={updateTimeseriesFilters}
+          datasets={datasets}
+        />
+        <div className={styles.body}>{plotBody}</div>
+      </div>
     </FilterSidebarLayout>
   );
 };

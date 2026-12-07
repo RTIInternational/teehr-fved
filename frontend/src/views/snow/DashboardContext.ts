@@ -9,6 +9,7 @@ import type {
 } from '@/shared/types/gridded/maps';
 import type { PolygonFeatures } from '@/shared/types/gridded/tiles';
 import type { GriddedTimeseriesFilters } from '@/shared/types/gridded/timeseries';
+import { DEFAULT_TIMESERIES_SPAN } from '@/shared/utils/timeseriesSpans';
 
 type PolygonFeaturesPayload = { features: PolygonFeatures; lngLat: ClickedPoint };
 
@@ -29,6 +30,7 @@ type UpdateMapFiltersPayload = Partial<MapFilters>;
 
 export const DEFAULT_TIMESERIES_FILTERS: GriddedTimeseriesFilters = {
   datasets: null,
+  span: DEFAULT_TIMESERIES_SPAN,
   start_date: null,
   end_date: null,
 };

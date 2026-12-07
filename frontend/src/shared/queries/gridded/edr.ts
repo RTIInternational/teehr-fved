@@ -4,24 +4,23 @@ import { MAX_TIMESERIES_POINTS } from '@/shared/api/gridded/client';
 import { fetchGriddedEdrPoint, fetchGriddedEdrTimeseries } from '@/shared/api/gridded/edr';
 import { teehrMapping, type VariableAttrs } from '@/shared/api/gridded/variableAttrs';
 import type { DatasetTimeseries } from '@/shared/types/gridded/edr';
-import { daysBefore } from '@/shared/utils/dates';
+import { spanStart, type TimeseriesSpan } from '@/shared/utils/timeseriesSpans';
 
 import { timestepsQueryOptions } from './timesteps';
 import { variableAttrsQueryOptions } from './variableAttrs';
 import { variablesQueryOptions } from './variables';
 
-// Default span without dates: 3 years up to the map's date, the same for every dataset
-const DEFAULT_SPAN_DAYS = 3 * 365;
-
 type EdrTimeseriesArgs = {
   datasets: string[];
   // The teehr name of the variable to plot; each dataset plots its own variable with that name
   teehrVariable: string | null;
+  // A span back from the anchor, the same for every dataset; else the picked dates
+  span: TimeseriesSpan | null;
   start_date: string | null;
   end_date: string | null;
   lon?: number;
   lat?: number;
-  // End of the default span: the map's date when the point was clicked
+  // End of the span: the map's date when the point was clicked
   anchor?: string;
 };
 
@@ -43,6 +42,7 @@ const planSeries = (
   attrs: VariableAttrs | undefined,
   timesteps: string[],
   teehrVariable: string | null,
+  span: TimeseriesSpan | null,
   startDate: string | null,
   endDate: string | null,
   anchor: string | undefined
@@ -53,18 +53,12 @@ const planSeries = (
 
   const first = timesteps[0];
   const last = timesteps[timesteps.length - 1];
-  const useDefaultSpan = !startDate && !endDate;
-  const end = endDate ? withSeconds(endDate) : useDefaultSpan ? (anchor ?? last) : last;
-  const start = startDate
-    ? withSeconds(startDate)
-    : useDefaultSpan
-      ? daysBefore(end, DEFAULT_SPAN_DAYS)
-      : first;
+  const end = span ? (anchor ?? last) : endDate ? withSeconds(endDate) : last;
+  const start = span ? spanStart(end, span) : startDate ? withSeconds(startDate) : first;
 
   const steps = timesteps.filter((t) => t >= start && t <= end).length;
   if (steps === 0) return { variable, noData: true };
-  // The step limit applies to picked dates only, as before; the default span is always fetched
-  if (!useDefaultSpan && steps > MAX_TIMESERIES_POINTS) {
+  if (steps > MAX_TIMESERIES_POINTS) {
     return {
       variable,
       skipped: `${datasetId}: span covers ${steps.toLocaleString()} steps; max ${MAX_TIMESERIES_POINTS.toLocaleString()}`,
@@ -78,6 +72,7 @@ export const useEdrTimeseries = ({
   teehrVariable,
   lon,
   lat,
+  span,
   start_date,
   end_date,
   anchor,
@@ -92,6 +87,7 @@ export const useEdrTimeseries = ({
       attrs[i].data,
       timesteps[i].data ?? [],
       teehrVariable,
+      span,
       start_date,
       end_date,
       anchor

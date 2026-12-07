@@ -2,16 +2,13 @@ import { skipToken, useQuery } from '@tanstack/react-query';
 
 import { getSecondaryTimeseries } from '@/shared/api/timeseries';
 import type { GriddedTimeseriesFilters } from '@/shared/types/gridded/timeseries';
-import { daysBefore } from '@/shared/utils/dates';
-
-// Default span without dates: 3 years before the map's date, as for point queries
-const DEFAULT_SPAN_DAYS = 3 * 365;
+import { spanStart } from '@/shared/utils/timeseriesSpans';
 
 type PolygonTimeseriesArgs = Omit<GriddedTimeseriesFilters, 'datasets'> & {
   datasets: string[];
   locationId?: string;
   variable: string | null;
-  // End of the default span: the map's date when the timeseries was loaded
+  // End of the span: the map's date when the timeseries was loaded
   anchor?: string;
 };
 
@@ -20,18 +17,18 @@ export const usePolygonTimeseries = ({
   locationId,
   datasets,
   variable,
+  span,
   start_date,
   end_date,
   anchor,
 }: PolygonTimeseriesArgs) => {
-  const useDefaultSpan = !start_date && !end_date;
-  const start = useDefaultSpan ? anchor && daysBefore(anchor, DEFAULT_SPAN_DAYS) : start_date;
-  const end = useDefaultSpan ? anchor : end_date;
+  const start = span ? anchor && spanStart(anchor, span) : start_date;
+  const end = span ? anchor : end_date;
 
   return useQuery({
     queryKey: ['gridded', 'polygonTimeseries', locationId, datasets, variable, start, end],
     queryFn:
-      locationId && variable && datasets.length > 0 && (!useDefaultSpan || anchor)
+      locationId && variable && datasets.length > 0 && (!span || anchor)
         ? () =>
             getSecondaryTimeseries(locationId, {
               configuration: datasets,

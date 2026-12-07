@@ -5,6 +5,7 @@ import MultiSelectDropdown from '@/shared/components/MultiSelectDropdown';
 import { useDatasets } from '@/shared/queries/gridded/datasets';
 import type { GriddedTimeseriesFilters } from '@/shared/types/gridded/timeseries';
 import { parseFullDate } from '@/shared/utils/dates';
+import { DEFAULT_TIMESERIES_SPAN } from '@/shared/utils/timeseriesSpans';
 
 import { DEFAULT_TIMESERIES_FILTERS, timeseriesDatasets } from '../DashboardContext';
 
@@ -33,6 +34,14 @@ const GriddedTimeseriesControls = ({
       ? 'End date must not be before start date.'
       : null;
 
+  // Picked dates replace the quick range; clearing both returns to the default span
+  const setDates = (start: string | null, end: string | null) =>
+    updateTimeseriesFilters(
+      start || end
+        ? { span: null, start_date: start, end_date: end }
+        : { span: DEFAULT_TIMESERIES_SPAN, start_date: null, end_date: null }
+    );
+
   return (
     <div className={styles.controls}>
       <Stack gap="sm" className={styles.fields}>
@@ -54,7 +63,7 @@ const GriddedTimeseriesControls = ({
             dateParser={parseFullDate}
             placeholder="YYYY-MM-DD"
             value={toDay(start_date)}
-            onChange={(day) => updateTimeseriesFilters({ start_date: toDayStart(day) })}
+            onChange={(day) => setDates(toDayStart(day), end_date)}
             clearable
           />
           <DateInput
@@ -63,13 +72,14 @@ const GriddedTimeseriesControls = ({
             dateParser={parseFullDate}
             placeholder="YYYY-MM-DD"
             value={toDay(end_date)}
-            onChange={(day) => updateTimeseriesFilters({ end_date: toDayEnd(day) })}
+            onChange={(day) => setDates(start_date, toDayEnd(day))}
             clearable
             error={rangeError}
           />
         </SimpleGrid>
         <Text size="xs" c="dimmed">
-          Leave dates empty for up to 3 years before the map&apos;s date (max span 20 years).
+          Picked dates replace the range above the plot; clear both to return to 3 years before the
+          map&apos;s date.
         </Text>
       </Stack>
 
