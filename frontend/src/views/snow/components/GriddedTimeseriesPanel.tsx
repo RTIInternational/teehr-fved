@@ -1,4 +1,5 @@
 import { Center, List, Loader, Stack, Text } from '@mantine/core';
+import { useDebouncedValue } from '@mantine/hooks';
 import { IconDatabaseOff } from '@tabler/icons-react';
 import { useQueries } from '@tanstack/react-query';
 import Plotly from 'plotly.js-dist-min';
@@ -22,6 +23,7 @@ import { seriesColor } from '@/shared/utils/plotColors';
 import { plotConfig, plotLayout } from '@/shared/utils/plotLayout';
 
 import { ActionTypes, timeseriesDatasets, useDashboard } from '../DashboardContext';
+import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
 import GriddedTimeseriesControls from './GriddedTimeseriesControls';
 import { GriddedTimeseriesRange } from './GriddedTimeseriesRange';
 
@@ -68,6 +70,11 @@ const GriddedTimeseriesPanel = () => {
     if (request) sidebar.closeIfOverlay();
   }
 
+  // Ranges end at the map's date and follow it. Waiting until it settles means stepping
+  // through dates re-queries once, not on every step.
+  const mapTimestep = useCurrentTimestep();
+  const [rangeEnd] = useDebouncedValue(mapTimestep ?? undefined, 500);
+
   const updateTimeseriesFilters = (patch: Partial<GriddedTimeseriesFilters>) =>
     dispatch({ type: ActionTypes.UPDATE_TIMESERIES_FILTERS, payload: patch });
 
@@ -92,7 +99,7 @@ const GriddedTimeseriesPanel = () => {
     teehrVariable,
     lon: clickedPoint?.lon,
     lat: clickedPoint?.lat,
-    anchor: clickedPoint?.time,
+    anchor: rangeEnd,
   });
   const variableAttrs = useQueries({
     queries: datasets.map((ds) => variableAttrsQueryOptions(ds)),
@@ -103,7 +110,7 @@ const GriddedTimeseriesPanel = () => {
     datasets,
     locationId: polygonQuery?.location_id,
     variable: teehrVariable,
-    anchor: polygonQuery?.time,
+    anchor: rangeEnd,
   });
 
   // Point and polygon queries plot through the same series shape
@@ -172,12 +179,47 @@ const GriddedTimeseriesPanel = () => {
         '<extra></extra>',
     }));
 
+    // Only within the plotted data: Plotly would widen the axis to reach the line
+    // Compared as times: the series' and the map's timestamps may be formatted differently
+    const mapTime = mapTimestep ? parseUtcTime(mapTimestep) : NaN;
+    const times = plotted.flatMap((s) => s.times.map(parseUtcTime));
+    const showMapDate = times.some((t) => t <= mapTime) && times.some((t) => t >= mapTime);
+
     void Plotly.react(
       plotRef.current,
       traces as Partial<Plotly.ScatterData>[],
       // Plotly 3 dropped string titles; they must be `{ text }`.
       plotLayout({
         xaxis: { title: { text: 'Time' }, type: 'date' },
+        // The map's date, so the plot and map visibly line up
+        shapes: showMapDate
+          ? [
+              {
+                type: 'line',
+                xref: 'x',
+                yref: 'paper',
+                x0: mapTimestep,
+                x1: mapTimestep,
+                y0: 0,
+                y1: 1,
+                line: { color: 'gray', width: 1, dash: 'dot' },
+              },
+            ]
+          : [],
+        annotations: showMapDate
+          ? [
+              {
+                xref: 'x',
+                yref: 'paper',
+                x: mapTimestep,
+                y: 1,
+                yanchor: 'bottom',
+                text: 'Map date',
+                showarrow: false,
+                font: { size: 10, color: 'gray' },
+              },
+            ]
+          : [],
         yaxis: { title: { text: yTitle || 'Value' } },
         showlegend: true,
       }),
