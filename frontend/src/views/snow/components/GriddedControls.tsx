@@ -26,6 +26,7 @@ import { parseFullDate, parseUtcTime, shortestStep } from '@/shared/utils/dates'
 
 import { useDashboard, ActionTypes } from '../DashboardContext';
 import { useMapTimestep } from '../hooks/useCurrentTimestep';
+import { datasetLabel } from '../utils/datasetNames';
 import { OVERLAY_LAYERS } from '../utils/overlayLayers';
 import { describeDayGap } from '../utils/timesteps';
 
@@ -192,7 +193,7 @@ const GriddedControls = () => {
       <Select
         label="Dataset"
         placeholder="Select dataset…"
-        data={datasets.data}
+        data={datasets.data.map((id) => ({ value: id, label: datasetLabel(id) }))}
         value={dataset}
         // Keeps the date on screen, chosen or not, so the new dataset shows the same date
         // or says it has none

@@ -8,6 +8,7 @@ import { parseFullDate } from '@/shared/utils/dates';
 import { DEFAULT_TIMESERIES_SPAN } from '@/shared/utils/timeseriesSpans';
 
 import { DEFAULT_TIMESERIES_FILTERS, timeseriesDatasets } from '../DashboardContext';
+import { datasetLabel } from '../utils/datasetNames';
 
 import styles from './GriddedTimeseriesControls.module.css';
 
@@ -50,6 +51,7 @@ const GriddedTimeseriesControls = ({
           loading={datasets.isLoading}
           disabled={datasets.isLoading}
           data={datasets.data}
+          getLabel={datasetLabel}
           value={timeseriesDatasets(timeseriesFilters, datasets.data)}
           onChange={(selected) => updateTimeseriesFilters({ datasets: selected })}
           placeholder="Select datasets..."

@@ -24,6 +24,7 @@ import { plotConfig, plotLayout } from '@/shared/utils/plotLayout';
 
 import { ActionTypes, timeseriesDatasets, useDashboard } from '../DashboardContext';
 import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
+import { datasetLabel } from '../utils/datasetNames';
 import GriddedTimeseriesControls from './GriddedTimeseriesControls';
 import { GriddedTimeseriesRange } from './GriddedTimeseriesRange';
 
@@ -117,7 +118,7 @@ const GriddedTimeseriesPanel = () => {
   const { plotted, notes, isLoading }: PlotData = polygonQuery
     ? {
         plotted: (polygonSeries.data ?? []).map((ts) => ({
-          name: ts.configuration_name,
+          name: datasetLabel(ts.configuration_name),
           variable: formatVariableName(ts.variable_name),
           unit: formatUnitName(ts.unit_name),
           times: ts.timeseries.map((p) => p.value_time),
@@ -136,7 +137,7 @@ const GriddedTimeseriesPanel = () => {
           );
           return [
             {
-              name: s.datasetId,
+              name: datasetLabel(s.datasetId),
               variable: formatVariableName(mapping.variable || undefined),
               unit: formatUnitName(mapping.units),
               ...s.data,
@@ -146,7 +147,9 @@ const GriddedTimeseriesPanel = () => {
         }),
         // Datasets with nothing to plot here are left off without a note
         notes: series.flatMap((s) =>
-          s.noData ? [] : s.skipped ? [s.skipped] : s.error ? [`${s.datasetId}: ${s.error}`] : []
+          s.noData || !(s.skipped ?? s.error)
+            ? []
+            : [`${datasetLabel(s.datasetId)}: ${s.skipped ?? s.error}`]
         ),
         isLoading: inputsLoading || series.some((s) => s.isLoading),
       };

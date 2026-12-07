@@ -7,6 +7,7 @@ import { useVariableAttrs } from '@/shared/queries/gridded/variableAttrs';
 import { useDashboard } from '../DashboardContext';
 import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
 import { useOverlayLegends } from '../hooks/useOverlayLegends';
+import { datasetLabel } from '../utils/datasetNames';
 import GriddedColorBar from './GriddedColorBar';
 
 /** Color bar for the gridded layer plus the legends of active overlays. */
@@ -30,7 +31,7 @@ export const SnowLegend = () => {
           {colorLegend && (
             <div>
               <Text size="xs" fw={600}>
-                {dataset}
+                {dataset && datasetLabel(dataset)}
               </Text>
               {timestep && (
                 <Text size="xs" c="dimmed">

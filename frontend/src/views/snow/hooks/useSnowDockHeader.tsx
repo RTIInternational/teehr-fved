@@ -4,6 +4,7 @@ import { useCallback, type ReactNode } from 'react';
 import { formatLatLon } from '@/shared/utils/formatters';
 
 import { ActionTypes, useDashboard } from '../DashboardContext';
+import { datasetLabel } from '../utils/datasetNames';
 import { useCurrentTimestep } from './useCurrentTimestep';
 import type { SnowDockSection } from './useSnowDockSection';
 
@@ -96,7 +97,7 @@ export const useSnowDockHeader = (section: SnowDockSection): SnowDockHeader => {
       icon: POINT_ICON,
       title: formatLatLon(clickedPoint.lat, clickedPoint.lon),
       subtitle: joinParts(
-        mapFilters.dataset,
+        mapFilters.dataset && datasetLabel(mapFilters.dataset),
         mapFilters.variable,
         mapTimestep && formatTimestep(mapTimestep)
       ),

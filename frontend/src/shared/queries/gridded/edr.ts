@@ -37,7 +37,6 @@ type SeriesPlan = {
 const withSeconds = (value: string) => (value.length === 16 ? `${value}:00` : value);
 
 const planSeries = (
-  datasetId: string,
   variables: string[],
   attrs: VariableAttrs | undefined,
   timesteps: string[],
@@ -61,7 +60,7 @@ const planSeries = (
   if (steps > MAX_TIMESERIES_POINTS) {
     return {
       variable,
-      skipped: `${datasetId}: span covers ${steps.toLocaleString()} steps; max ${MAX_TIMESERIES_POINTS.toLocaleString()}`,
+      skipped: `span covers ${steps.toLocaleString()} steps; max ${MAX_TIMESERIES_POINTS.toLocaleString()}`,
     };
   }
   return { variable, start, end };
@@ -80,9 +79,8 @@ export const useEdrTimeseries = ({
   const variables = useQueries({ queries: datasets.map((ds) => variablesQueryOptions(ds)) });
   const attrs = useQueries({ queries: datasets.map((ds) => variableAttrsQueryOptions(ds)) });
   const timesteps = useQueries({ queries: datasets.map((ds) => timestepsQueryOptions(ds)) });
-  const plans = datasets.map((ds, i) =>
+  const plans = datasets.map((_, i) =>
     planSeries(
-      ds,
       variables[i].data ?? [],
       attrs[i].data,
       timesteps[i].data ?? [],
