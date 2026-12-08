@@ -1,9 +1,9 @@
-import { DEFAULT_THEME } from '@mantine/core';
 import Plotly from 'plotly.js-dist-min';
 import { useEffect, useRef } from 'react';
 
 import { usePlotResize } from '@/shared/hooks/usePlotResize';
-import { plotConfig, plotLayout } from '@/shared/utils/plotLayout';
+import { usePlotScheme } from '@/shared/hooks/usePlotScheme';
+import { PLOT_THEMES, plotConfig, plotLayout, type PlotScheme } from '@/shared/utils/plotLayout';
 
 import { WATER_SUPPLY_SOURCES, getSourceColor, type WaterSupplySource } from '../sources';
 import {
@@ -13,8 +13,6 @@ import {
   type IssueMonthMetrics,
   type MetricDefinition,
 } from '../utils/metrics';
-
-const REFERENCE_COLOR = DEFAULT_THEME.colors.gray[6];
 
 export type MetricsChartSeries = {
   source: WaterSupplySource;
@@ -29,7 +27,8 @@ type WaterSupplyMetricsChartProps = {
 
 const sourceTrace = (
   { source, byIssueMonth }: MetricsChartSeries,
-  metric: MetricDefinition
+  metric: MetricDefinition,
+  scheme: PlotScheme
 ): Partial<Plotly.PlotData> => {
   const points = ISSUE_MONTHS.map((month) => {
     const metrics = byIssueMonth.get(month);
@@ -37,7 +36,7 @@ const sourceTrace = (
   });
   const isBelowFloor = (value: number | null) =>
     value !== null && metric.floor !== undefined && value < metric.floor;
-  const color = getSourceColor(source);
+  const color = getSourceColor(source, scheme);
 
   return {
     type: 'scatter',
@@ -71,12 +70,13 @@ const sourceTrace = (
 export const WaterSupplyMetricsChart = ({ series, metric }: WaterSupplyMetricsChartProps) => {
   const plotRef = useRef<HTMLDivElement>(null);
   usePlotResize(plotRef);
+  const scheme = usePlotScheme();
 
   useEffect(() => {
     const element = plotRef.current;
     if (!element) return;
 
-    const layout = plotLayout({
+    const layout = plotLayout(scheme, {
       hovermode: 'closest',
       showlegend: series.length > 1,
       xaxis: {
@@ -100,18 +100,18 @@ export const WaterSupplyMetricsChart = ({ series, metric }: WaterSupplyMetricsCh
           x1: 1,
           y0: metric.perfect,
           y1: metric.perfect,
-          line: { color: REFERENCE_COLOR, width: 1, dash: 'dash' },
+          line: { color: PLOT_THEMES[scheme].muted, width: 1, dash: 'dash' },
         },
       ],
     });
 
     Plotly.react(
       element,
-      series.map((entry) => sourceTrace(entry, metric)),
+      series.map((entry) => sourceTrace(entry, metric, scheme)),
       layout,
       plotConfig({ displayModeBar: 'hover' })
     ).catch((error) => console.error('WaterSupplyMetricsChart: Failed to render plot', error));
-  }, [series, metric]);
+  }, [series, metric, scheme]);
 
   // Release Plotly's listeners and DOM when the chart goes away.
   useEffect(() => {

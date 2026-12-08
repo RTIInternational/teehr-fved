@@ -9,6 +9,7 @@ import { teehrMapping } from '@/shared/api/gridded/variableAttrs';
 import FilterSidebarLayout from '@/shared/components/FilterSidebarLayout';
 import { useFilterSidebar } from '@/shared/hooks/useFilterSidebar';
 import { usePlotResize } from '@/shared/hooks/usePlotResize';
+import { usePlotScheme } from '@/shared/hooks/usePlotScheme';
 import { useDatasets } from '@/shared/queries/gridded/datasets';
 import { useEdrTimeseries } from '@/shared/queries/gridded/edr';
 import { usePolygonTimeseries } from '@/shared/queries/gridded/polygonTimeseries';
@@ -20,7 +21,7 @@ import type { GriddedTimeseriesFilters } from '@/shared/types/gridded/timeseries
 import { parseUtcTime, shortestStep } from '@/shared/utils/dates';
 import { formatUnitName, formatVariableName } from '@/shared/utils/formatters';
 import { seriesColor } from '@/shared/utils/plotColors';
-import { plotConfig, plotLayout } from '@/shared/utils/plotLayout';
+import { PLOT_THEMES, plotConfig, plotLayout } from '@/shared/utils/plotLayout';
 
 import { ActionTypes, timeseriesDatasets, useDashboard } from '../DashboardContext';
 import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
@@ -154,6 +155,7 @@ const GriddedTimeseriesPanel = () => {
         isLoading: inputsLoading || series.some((s) => s.isLoading),
       };
   usePlotResize(plotRef, !!request && !isLoading && plotted.length > 0);
+  const scheme = usePlotScheme();
 
   useEffect(() => {
     if (!plotRef.current || !request || plotted.length === 0) return;
@@ -174,7 +176,7 @@ const GriddedTimeseriesPanel = () => {
       mode: 'lines+markers',
       connectgaps: false,
       marker: { size: 4 },
-      line: { color: seriesColor(i) },
+      line: { color: seriesColor(scheme, i) },
       hovertemplate:
         '<b>%{fullData.name}</b><br>' +
         'Date: %{x}<br>' +
@@ -192,7 +194,7 @@ const GriddedTimeseriesPanel = () => {
       plotRef.current,
       traces as Partial<Plotly.ScatterData>[],
       // Plotly 3 dropped string titles; they must be `{ text }`.
-      plotLayout({
+      plotLayout(scheme, {
         xaxis: { title: { text: 'Time' }, type: 'date' },
         // The map's date, so the plot and map visibly line up
         shapes: showMapDate
@@ -205,7 +207,7 @@ const GriddedTimeseriesPanel = () => {
                 x1: mapTimestep,
                 y0: 0,
                 y1: 1,
-                line: { color: 'gray', width: 1, dash: 'dot' },
+                line: { color: PLOT_THEMES[scheme].muted, width: 1, dash: 'dot' },
               },
             ]
           : [],
@@ -219,7 +221,7 @@ const GriddedTimeseriesPanel = () => {
                 yanchor: 'bottom',
                 text: 'Map date',
                 showarrow: false,
-                font: { size: 10, color: 'gray' },
+                font: { size: 10, color: PLOT_THEMES[scheme].muted },
               },
             ]
           : [],

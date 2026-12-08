@@ -1,4 +1,4 @@
-import { seriesColor } from '@/shared/utils/plotColors';
+import { seriesColor, type PlotScheme } from '@/shared/utils/plotColors';
 
 /**
  * Water supply forecast sources, by the ID prefix of the locations their data
@@ -32,6 +32,6 @@ const sourcePrefix = (locationId: string) => locationId.split('-', 1)[0];
 export const getSource = (locationId: string): WaterSupplySource | undefined =>
   WATER_SUPPLY_SOURCES.find((source) => source.prefix === sourcePrefix(locationId));
 
-/** A source's plot color, the same wherever it is drawn. */
-export const getSourceColor = (source: WaterSupplySource, opacity = 1) =>
-  seriesColor(WATER_SUPPLY_SOURCES.indexOf(source), opacity);
+/** A source's plot color in `scheme`, the same wherever it is drawn. */
+export const getSourceColor = (source: WaterSupplySource, scheme: PlotScheme, opacity = 1) =>
+  seriesColor(scheme, WATER_SUPPLY_SOURCES.indexOf(source), opacity);

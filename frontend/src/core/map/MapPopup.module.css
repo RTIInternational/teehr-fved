@@ -1,0 +1,49 @@
+/*
+ * MapLibre builds the popup frame (content box, tip and close button) with its
+ * own global classes; `.popup` is on the frame's container, so these rules
+ * reach into it and outrank maplibre-gl.css whichever loads last.
+ */
+
+.popup :global(.maplibregl-popup-content) {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-sm);
+  box-shadow: var(--mantine-shadow-md);
+  /* MapLibre's is white in either color scheme. */
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+}
+
+/* Keep the close button (top-right corner) clear of the title. */
+.popup :global(.maplibregl-popup-content):has(> :global(.maplibregl-popup-close-button)) {
+  padding-right: calc(var(--mantine-spacing-sm) + 16px);
+}
+
+/* The tip is a border triangle, colored on the side that faces the anchor. */
+.popup:global(.maplibregl-popup-anchor-top) :global(.maplibregl-popup-tip),
+.popup:global(.maplibregl-popup-anchor-top-left) :global(.maplibregl-popup-tip),
+.popup:global(.maplibregl-popup-anchor-top-right) :global(.maplibregl-popup-tip) {
+  border-bottom-color: var(--mantine-color-body);
+}
+
+.popup:global(.maplibregl-popup-anchor-bottom) :global(.maplibregl-popup-tip),
+.popup:global(.maplibregl-popup-anchor-bottom-left) :global(.maplibregl-popup-tip),
+.popup:global(.maplibregl-popup-anchor-bottom-right) :global(.maplibregl-popup-tip) {
+  border-top-color: var(--mantine-color-body);
+}
+
+.popup:global(.maplibregl-popup-anchor-left) :global(.maplibregl-popup-tip) {
+  border-right-color: var(--mantine-color-body);
+}
+
+.popup:global(.maplibregl-popup-anchor-right) :global(.maplibregl-popup-tip) {
+  border-left-color: var(--mantine-color-body);
+}
+
+/* A button doesn't inherit text color, and MapLibre's hover shade is invisible on dark. */
+.popup :global(.maplibregl-popup-close-button) {
+  color: inherit;
+}
+
+.popup :global(.maplibregl-popup-close-button):hover {
+  background-color: var(--mantine-color-default-hover);
+}

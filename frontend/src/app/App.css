@@ -10,27 +10,11 @@ body {
   height: 100vh;
 }
 
-/* MapLibre popup frame; MapPopup renders the content inside it. */
-.maplibregl-popup {
-  max-width: 300px;
-}
-
-.maplibregl-popup-content {
-  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
-  border-radius: var(--mantine-radius-sm);
-  box-shadow: var(--mantine-shadow-md);
-}
-
-/* Keep the close button (top-right corner) clear of the title. */
-.maplibregl-popup-content:has(> .maplibregl-popup-close-button) {
-  padding-right: calc(var(--mantine-spacing-sm) + 16px);
-}
-
 /* Plotly modebar: blend into the chart instead of a solid bar */
 .js-plotly-plot .plotly .modebar {
   background: transparent;
 }
 
 .js-plotly-plot .plotly .modebar-btn {
-  background: rgba(255, 255, 255, 0.7);
+  background: color-mix(in srgb, var(--mantine-color-body) 70%, transparent);
 }

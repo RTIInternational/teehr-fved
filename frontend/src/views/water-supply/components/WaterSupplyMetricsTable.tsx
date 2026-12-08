@@ -1,5 +1,7 @@
 import { Table, Text } from '@mantine/core';
 
+import { usePlotScheme } from '@/shared/hooks/usePlotScheme';
+
 import { getSourceColor } from '../sources';
 import { FEW_WATER_YEARS, ISSUE_MONTHS, issueLabel, type MetricDefinition } from '../utils/metrics';
 import type { MetricsChartSeries } from './WaterSupplyMetricsChart';
@@ -17,6 +19,8 @@ type WaterSupplyMetricsTableProps = {
  * pools. More sources add rows; the columns stay at most twelve.
  */
 export const WaterSupplyMetricsTable = ({ series, metric }: WaterSupplyMetricsTableProps) => {
+  // Swatches match the chart's source colors.
+  const scheme = usePlotScheme();
   const issueMonths = ISSUE_MONTHS.filter((month) =>
     series.some(({ byIssueMonth }) => byIssueMonth.has(month))
   );
@@ -46,7 +50,10 @@ export const WaterSupplyMetricsTable = ({ series, metric }: WaterSupplyMetricsTa
           {series.map(({ source, byIssueMonth }) => (
             <Table.Tr key={source.prefix}>
               <Table.Th scope="row" className={styles.source}>
-                <span className={styles.swatch} style={{ background: getSourceColor(source) }} />
+                <span
+                  className={styles.swatch}
+                  style={{ background: getSourceColor(source, scheme) }}
+                />
                 {source.label}
               </Table.Th>
               {issueMonths.map((month) => {

@@ -1,5 +1,7 @@
 import { Badge, Group, Tooltip, type MantineSize } from '@mantine/core';
 
+import { usePlotScheme } from '@/shared/hooks/usePlotScheme';
+
 import { getSource, getSourceColor } from '../sources';
 
 type SourceIdBadgesProps = {
@@ -18,22 +20,29 @@ export const SourceIdBadges = ({
   sourceIds,
   size = 'xs',
   withTooltip = false,
-}: SourceIdBadgesProps) => (
-  <Group gap={4}>
-    {sourceIds.map((id) => {
-      const source = getSource(id);
-      return (
-        <Tooltip
-          key={id}
-          label={`${source?.label ?? 'Unknown source'} location ID`}
-          disabled={!withTooltip}
-          withArrow
-        >
-          <Badge size={size} variant="light" color={source ? getSourceColor(source) : 'gray'}>
-            {source ? id.slice(source.prefix.length + 1) : id}
-          </Badge>
-        </Tooltip>
-      );
-    })}
-  </Group>
-);
+}: SourceIdBadgesProps) => {
+  const scheme = usePlotScheme();
+  return (
+    <Group gap={4}>
+      {sourceIds.map((id) => {
+        const source = getSource(id);
+        return (
+          <Tooltip
+            key={id}
+            label={`${source?.label ?? 'Unknown source'} location ID`}
+            disabled={!withTooltip}
+            withArrow
+          >
+            <Badge
+              size={size}
+              variant="light"
+              color={source ? getSourceColor(source, scheme) : 'gray'}
+            >
+              {source ? id.slice(source.prefix.length + 1) : id}
+            </Badge>
+          </Tooltip>
+        );
+      })}
+    </Group>
+  );
+};
