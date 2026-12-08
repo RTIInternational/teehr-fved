@@ -9,6 +9,7 @@ import type {
 } from '@/shared/types/gridded/maps';
 import type { PolygonFeatures } from '@/shared/types/gridded/tiles';
 import type { GriddedTimeseriesFilters } from '@/shared/types/gridded/timeseries';
+import { DEFAULT_TIMESERIES_SPAN } from '@/shared/utils/timeseriesSpans';
 
 type PolygonFeaturesPayload = { features: PolygonFeatures; lngLat: ClickedPoint };
 
@@ -28,22 +29,21 @@ export type DashboardState = {
 type UpdateMapFiltersPayload = Partial<MapFilters>;
 
 export const DEFAULT_TIMESERIES_FILTERS: GriddedTimeseriesFilters = {
-  datasets: [],
+  datasets: null,
+  span: DEFAULT_TIMESERIES_SPAN,
   start_date: null,
   end_date: null,
 };
 
-// Datasets in the point query: those checked, else the map's active dataset
-export const timeseriesDatasets = (
-  filters: GriddedTimeseriesFilters,
-  activeDataset: string | null
-) => (filters.datasets.length > 0 ? filters.datasets : activeDataset ? [activeDataset] : []);
+// Datasets in the point or polygon query: those checked, else all of them
+export const timeseriesDatasets = (filters: GriddedTimeseriesFilters, allDatasets: string[]) =>
+  filters.datasets ?? allDatasets;
 
 export const initialState: DashboardState = {
   mapFilters: {
     dataset: null,
     variable: null,
-    timestepIndex: 0,
+    selectedTime: null,
     colorRamp: 'raster/plasma',
     colorRampMin: 0,
     colorRampMax: 100,

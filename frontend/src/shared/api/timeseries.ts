@@ -63,13 +63,15 @@ export const formatDatetimeInterval = (startDate?: string, endDate?: string) => 
   return `${start}/${end}`;
 };
 
-// Get primary timeseries (simple JSON array format)
+// Get primary timeseries (simple JSON array format) for one or more location IDs.
+// Primary timeseries are stored under the ID they were loaded with, which may
+// be a location ID alias, so pass the aliases to include them.
 export const getPrimaryTimeseries = async (
-  primaryLocationId: string,
+  primaryLocationId: string | string[],
   filters: PrimaryTimeseriesRequestFilters = {}
 ) => {
   const params = new URLSearchParams();
-  params.append('primary_location_id', primaryLocationId);
+  [primaryLocationId].flat().forEach((id) => params.append('primary_location_id', id));
 
   // Use ISO 8601 datetime interval
   const datetime = formatDatetimeInterval(filters.start_date, filters.end_date);
@@ -168,4 +170,22 @@ export const getSecondaryTimeseries = async (
   }
   const groupedSecondaryItems = groupSecondaryTimeseriesItems(allItems);
   return groupedSecondaryItems;
+};
+
+// Earliest secondary value_time for a primary location and configuration, or
+// null if there are none. One request: the API orders by value_time before
+// applying the limit, so the first row is the earliest.
+export const getEarliestSecondaryValueTime = async (
+  primaryLocationId: string,
+  configuration: string
+) => {
+  const params = new URLSearchParams();
+  params.append('primary_location_id', primaryLocationId);
+  params.append('configuration_name', configuration);
+  params.append('f', 'json');
+  params.append('limit', '1');
+  const response = await apiCallJson<TimeseriesResponse>(
+    `/collections/secondary_timeseries/items?${params.toString()}`
+  );
+  return response?.items?.[0]?.value_time ?? null;
 };

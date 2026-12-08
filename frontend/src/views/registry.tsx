@@ -3,12 +3,15 @@ import type { ComponentType } from 'react';
 
 import { SnowView } from '@/views/snow/SnowView';
 import { StreamflowView } from '@/views/streamflow/StreamflowView';
+import { WaterSupplyView } from '@/views/water-supply/WaterSupplyView';
 
 export type RegisteredView = {
   id: string;
   label: string;
   path: string;
   description: string;
+  /** One line shown when hovering the view in the nav. */
+  summary: string;
   features?: string[];
   icon: Icon;
   disabled?: boolean;
@@ -21,6 +24,7 @@ export const newViews: RegisteredView[] = [
   {
     id: 'streamflow',
     label: 'Streamflow',
+    summary: 'Short-term (≤10 day) streamflow forecasts and observations',
     path: '/map/streamflow',
     description: 'Real-time streamflow forecast visualization and performance evaluation.',
     features: [
@@ -34,7 +38,8 @@ export const newViews: RegisteredView[] = [
   {
     id: 'water-supply',
     label: 'Water Supply',
-    path: '/water-supply',
+    summary: 'Seasonal water supply volume forecasts',
+    path: '/map/water-supply',
     description:
       'Seasonal water supply forecast visualization and evaluation using real-time and historical data.',
     features: [
@@ -43,12 +48,12 @@ export const newViews: RegisteredView[] = [
       'Probabilistic forecast verification',
     ],
     icon: IconBucket,
-    disabled: true,
-    statusLabel: 'Coming Soon',
+    component: WaterSupplyView,
   },
   {
     id: 'colorado-river',
     label: 'Colorado River',
+    summary: 'Colorado River reservoir projections',
     path: '/crmms',
     description:
       'Explore projected Colorado River Basin reservoir operations under different forecasts and scenarios.',
@@ -64,6 +69,7 @@ export const newViews: RegisteredView[] = [
   {
     id: 'snow',
     label: 'Snow',
+    summary: 'Snow water equivalent and related gridded datasets',
     path: '/map/snow',
     description:
       'Interactive maps and visualizations for exploring snow conditions and related environmental datasets.',

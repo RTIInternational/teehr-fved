@@ -76,3 +76,11 @@ export const getConfigurationLocationsGeojson = (
     `/collections/configurations_by_location/items?${params.toString()}`
   );
 };
+
+// Get point features (id, name, geometry) for the given location IDs
+export const getLocationsGeojson = (ids: string[]) => {
+  const params = new URLSearchParams();
+  ids.forEach((id) => params.append('id', id));
+  params.append('limit', ids.length.toString());
+  return apiCallJson<FeatureCollection<Point>>(`/collections/locations/items?${params.toString()}`);
+};
