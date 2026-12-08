@@ -1,6 +1,7 @@
 import {
   Anchor,
   Badge,
+  Box,
   Button,
   Container,
   Group,
@@ -93,7 +94,7 @@ const ViewCards = () => (
               <ThemeIcon size={44} radius="md" variant="light">
                 <ViewIcon size={26} />
               </ThemeIcon>
-              <Title order={3} fz="h4" c="brand.9">
+              <Title order={3} fz="h4" className={styles.brandText}>
                 {view.label}
               </Title>
             </Group>
@@ -151,7 +152,7 @@ const About = () => {
                 forecasts, seasonal water supply forecasts, snow data, and Colorado River reservoir
                 projections for locations across the western United States.
               </Text>
-              <Text fw={600} c="brand.9" mb="sm">
+              <Text fw={600} mb="sm" className={styles.brandText}>
                 With FVED you can:
               </Text>
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
@@ -198,11 +199,11 @@ const About = () => {
                 <img
                   src={teehrCloudVennDiagram}
                   alt="TEEHR combines a Python package, a data warehouse, and cloud-based services"
-                  className={styles.vennDiagram}
+                  className={`${styles.vennDiagram} ${styles.imagePlate}`}
                 />
               </Group>
 
-              <Text fw={600} c="brand.9" mt="xl" mb="sm">
+              <Text fw={600} mt="xl" mb="sm" className={styles.brandText}>
                 Source code
               </Text>
               <SimpleGrid cols={{ base: 1, lg: 3 }} spacing="sm">
@@ -245,11 +246,21 @@ const About = () => {
           <Paper radius="md" p={{ base: 'lg', md: 'xl' }} className={styles.card}>
             <Group wrap="nowrap" gap="xl" className={styles.partners}>
               <Group wrap="nowrap" gap="lg" className={styles.partnerLogos}>
+                {/* Each logo has a version for each color scheme; the other is hidden. */}
                 <a href="https://www.usbr.gov/" target="_blank" rel="noreferrer">
-                  <img
+                  <Box
+                    component="img"
                     src="/usbr_logo.webp"
                     alt="U.S. Bureau of Reclamation"
                     className={styles.usbrLogo}
+                    darkHidden
+                  />
+                  <Box
+                    component="img"
+                    src="/usbr_logo_white.png"
+                    alt="U.S. Bureau of Reclamation"
+                    className={styles.usbrLogo}
+                    lightHidden
                   />
                 </a>
                 <a
@@ -257,10 +268,19 @@ const About = () => {
                   target="_blank"
                   rel="noreferrer"
                 >
-                  <img
+                  <Box
+                    component="img"
                     src="/RTI_logo_rgb_sm.png"
                     alt="RTI International"
                     className={styles.rtiLogo}
+                    darkHidden
+                  />
+                  <Box
+                    component="img"
+                    src="/RTI_logo_w_sm.png"
+                    alt="RTI International"
+                    className={styles.rtiLogo}
+                    lightHidden
                   />
                 </a>
               </Group>
