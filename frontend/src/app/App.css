@@ -10,20 +10,57 @@ body {
   height: 100vh;
 }
 
-/* MapLibre popup frame; MapPopup renders the content inside it. */
+/*
+ * MapLibre popup frame; MapPopup renders the content inside it.
+ * maplibre-gl.css loads after this file (MapStage imports it), so rules that
+ * override it are prefixed with .maplibregl-map to outrank it.
+ */
 .maplibregl-popup {
   max-width: 300px;
 }
 
-.maplibregl-popup-content {
+.maplibregl-map .maplibregl-popup-content {
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
   border-radius: var(--mantine-radius-sm);
   box-shadow: var(--mantine-shadow-md);
+  /* MapLibre's is white in either color scheme. */
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+}
+
+/* The tip is a border triangle, colored on the side that faces the anchor. */
+.maplibregl-map .maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.maplibregl-map .maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.maplibregl-map .maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--mantine-color-body);
+}
+
+.maplibregl-map .maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.maplibregl-map .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.maplibregl-map .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--mantine-color-body);
+}
+
+.maplibregl-map .maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--mantine-color-body);
+}
+
+.maplibregl-map .maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--mantine-color-body);
 }
 
 /* Keep the close button (top-right corner) clear of the title. */
 .maplibregl-popup-content:has(> .maplibregl-popup-close-button) {
   padding-right: calc(var(--mantine-spacing-sm) + 16px);
+}
+
+/* A button doesn't inherit text color, and MapLibre's hover shade is invisible on dark. */
+.maplibregl-popup-close-button {
+  color: inherit;
+}
+
+.maplibregl-map .maplibregl-popup-close-button:hover {
+  background-color: var(--mantine-color-default-hover);
 }
 
 /* Plotly modebar: blend into the chart instead of a solid bar */
