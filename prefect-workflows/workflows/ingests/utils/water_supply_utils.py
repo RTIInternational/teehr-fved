@@ -109,15 +109,20 @@ def seasonal_volumes(
     """
     rows = []
     for keys, group in monthly_df.groupby(list(group_by)):
+        if group["value_time"].isna().any() or group["value_time"].duplicated().any():
+            raise ValueError(
+                f"Monthly observations must have unique, non-null value_time "
+                f"values for {dict(zip(group_by, keys))}."
+            )
         by_month = group.set_index("value_time")["value"]
         for variable_name in variable_names:
             months = window_months(variable_name, water_year)
-            if months.isin(by_month.index).all():
+            if months.isin(by_month.index).all() and by_month[months].notna().all():
                 rows.append((*keys, months[0], by_month[months].sum(), variable_name))
         for variable_name in cumsum_variable_names:
             running_total = 0.0
             for month in window_months(variable_name, water_year):
-                if month not in by_month.index:
+                if month not in by_month.index or pd.isna(by_month[month]):
                     break
                 running_total += by_month[month]
                 rows.append((*keys, month + pd.offsets.MonthBegin(1), running_total, variable_name))
