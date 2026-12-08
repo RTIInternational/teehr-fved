@@ -13,6 +13,8 @@ import { createPortal } from 'react-dom';
 
 import { useMap } from './MapContext';
 
+import styles from './MapPopup.module.css';
+
 export type MapPopupHandle = {
   /** Moves the popup without a render, e.g. to follow the cursor on mousemove. */
   setLngLat: (lngLat: LngLatLike) => void;
@@ -100,7 +102,12 @@ export const MapPopup = ({
 
   useEffect(() => {
     if (!map) return;
-    const popup = new maplibregl.Popup({ closeButton, closeOnClick: false, maxWidth })
+    const popup = new maplibregl.Popup({
+      closeButton,
+      closeOnClick: false,
+      maxWidth,
+      className: styles.popup,
+    })
       .setDOMContent(container)
       .setLngLat(currentLngLat())
       .addTo(map);
