@@ -29,6 +29,53 @@ type MapPopupProps = {
   ref?: Ref<MapPopupHandle>;
 };
 
+const evenCeil = (value: number) => Math.ceil(value / 2) * 2;
+
+/**
+ * Keeps `element` at a whole, even number of pixels each way. MapLibre rounds
+ * the popup's position, then shifts it by -50% or -100% of its size to put the
+ * tip on the point; a fractional size (Mantine's line heights are) leaves the
+ * popup on a half pixel, which blurs its text.
+ *
+ * Re-snapped when `element` resizes (content grows, fonts load) and when the
+ * content under `contentRoot` changes: the min sizes hold `element` at its old
+ * size when content shrinks, so a resize alone would never be seen. Applied a
+ * frame later: resizing an observed element inside its own ResizeObserver
+ * callback reports a loop error.
+ */
+const snapSizeToPixels = (element: HTMLElement, contentRoot: HTMLElement) => {
+  let frame = 0;
+  const snap = () => {
+    // Measure the natural size, so the content can shrink as well as grow.
+    element.style.minWidth = '';
+    element.style.minHeight = '';
+    const { width, height } = element.getBoundingClientRect();
+    element.style.minWidth = `${evenCeil(width)}px`;
+    element.style.minHeight = `${evenCeil(height)}px`;
+  };
+  // The min sizes are of the whole box, padding included, as measured.
+  element.style.boxSizing = 'border-box';
+  const scheduleSnap = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(snap);
+  };
+  const resizeObserver = new ResizeObserver(scheduleSnap);
+  resizeObserver.observe(element);
+  // contentRoot, not element: snap's own style writes on element would retrigger it.
+  const mutationObserver = new MutationObserver(scheduleSnap);
+  mutationObserver.observe(contentRoot, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+  });
+  return () => {
+    resizeObserver.disconnect();
+    mutationObserver.disconnect();
+    cancelAnimationFrame(frame);
+  };
+};
+
 /**
  * A MapLibre popup on the shared map whose content is React, rendered through a
  * portal so it keeps this tree's context (theme, queries, dashboard state). It is
@@ -60,8 +107,11 @@ export const MapPopup = ({
     const onPopupClose = () => handleClose();
     popup.on('close', onPopupClose);
     popupRef.current = popup;
+    const content = popup.getElement().querySelector<HTMLElement>('.maplibregl-popup-content');
+    const stopSnapping = content ? snapSizeToPixels(content, container) : undefined;
 
     return () => {
+      stopSnapping?.();
       // remove() fires 'close' too; only the close button should report it.
       popup.off('close', onPopupClose);
       popup.remove();
