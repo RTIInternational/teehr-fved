@@ -2,9 +2,13 @@
   padding: var(--mantine-spacing-xs);
 }
 
+/*
+ * The FVED wordmark takes the link's color: brand blue on the light navbar,
+ * white on the dark one, like the About page's hero.
+ */
 .logoLink {
   display: block;
-  color: inherit;
+  color: light-dark(var(--mantine-color-brand-9), var(--mantine-color-white));
   text-decoration: none;
 }
 
@@ -12,7 +16,6 @@
 .logoLink:focus,
 .logoLink:visited,
 .logoLink:active {
-  color: inherit;
   text-decoration: none;
 }
 
