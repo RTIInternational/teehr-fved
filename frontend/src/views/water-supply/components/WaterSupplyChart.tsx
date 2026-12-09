@@ -17,8 +17,11 @@ const BAND_OPACITY: Record<PlotScheme, { bands: number[]; compare: number }> = {
   light: { bands: [0.15, 0.3], compare: 0.12 },
   dark: { bands: [0.22, 0.4], compare: 0.18 },
 };
-/** Sources issuing at most this often get a marker at each issue. */
-const MARKER_MAX_ISSUES = 24;
+/**
+ * Lines with at most this many points get a marker at each: monthly issues
+ * and running totals, but not daily ones.
+ */
+const MARKER_MAX_POINTS = 24;
 
 export type ChartSeries = {
   source: WaterSupplySource;
@@ -97,8 +100,8 @@ const bandTraces = (
   },
 ];
 
-const medianMode = (points: VolumePoint[]) =>
-  points.length <= MARKER_MAX_ISSUES ? 'lines+markers' : 'lines';
+const lineMode = (points: VolumePoint[]) =>
+  points.length <= MARKER_MAX_POINTS ? 'lines+markers' : 'lines';
 
 /** One source in full detail: every band, the median, min/max and any other member. */
 const detailedForecastTraces = (
@@ -132,7 +135,7 @@ const detailedForecastTraces = (
       traces.push({
         ...line(members[member]),
         type: 'scatter',
-        mode: isMedian ? medianMode(members[member]) : 'lines',
+        mode: isMedian ? lineMode(members[member]) : 'lines',
         name: isMedian
           ? 'Median (50% exceedance)'
           : isMinMax
@@ -185,7 +188,7 @@ const comparedForecastTraces = (
     traces.push({
       ...line(members.p50),
       type: 'scatter',
-      mode: medianMode(members.p50),
+      mode: lineMode(members.p50),
       name: legend.name,
       legendgroup: legend.group,
       legendrank,
@@ -214,7 +217,7 @@ const observedTraces = (
     traces.push({
       ...line(observedToDate),
       type: 'scatter',
-      mode: 'lines+markers',
+      mode: lineMode(observedToDate),
       name: `Observed to date (${source.label})`,
       line: { color: observedColor, width: 2 },
       marker: { size: 6 },
