@@ -1,5 +1,5 @@
 import { WATER_SUPPLY_SOURCES, type WaterSupplySource } from '../sources';
-import { parseWindowVariable, toKaf, warnUnknownUnit } from './volumes';
+import { normalizeMember, parseWindowVariable, toKaf, warnUnknownUnit } from './volumes';
 
 /**
  * Water supply forecast metrics are rows of `water_supply_metrics_by_issue_month`:
@@ -101,7 +101,7 @@ export const buildSourceMetrics = (records: Record<string, unknown>[]): SourceMe
     const variable = parseWindowVariable(stringOrEmpty(record.secondary_variable_name));
     const issueMonth = numberOrNull(record.issue_month);
     if (!source || variable?.statistic !== 'sum' || issueMonth === null) continue;
-    if (record.member !== 'p50') continue;
+    if (normalizeMember(stringOrEmpty(record.member)) !== 'p50') continue;
 
     const unitName = stringOrEmpty(record.unit_name);
     const rawRmse = numberOrNull(record.root_mean_square_error);

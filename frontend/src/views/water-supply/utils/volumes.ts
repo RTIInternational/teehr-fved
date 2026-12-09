@@ -103,6 +103,13 @@ const windowDates = (window: string, waterYear: number) => {
 };
 
 /**
+ * A member in the 'pXX' form: NRCS names exceedance members by number alone
+ * ('50'), the other sources as 'p50'. Remove once sources share a convention
+ * (teehr-fved#256).
+ */
+export const normalizeMember = (member: string) => (/^\d+$/.test(member) ? `p${member}` : member);
+
+/**
  * Exceedance probability of a member, for ordering: 'p10' -> 10. The minimum
  * is the least likely to be exceeded and the maximum the most likely.
  */
@@ -189,7 +196,7 @@ export const buildForecastWindows = (
         };
         windows.set(variable.window, window);
       }
-      (window.members[series.member] ??= []).push({ date: issueDate, kaf });
+      (window.members[normalizeMember(series.member)] ??= []).push({ date: issueDate, kaf });
     }
   }
 
