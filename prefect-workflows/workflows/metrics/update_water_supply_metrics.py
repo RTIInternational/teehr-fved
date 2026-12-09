@@ -33,7 +33,9 @@ logging.getLogger("teehr").setLevel(logging.INFO)
 
 WATER_SUPPLY_METRICS_TABLE_NAME = "water_supply_metrics_by_issue_month"
 
-MEMBER = "p50"
+# Median members. NRCS names them by number alone ("50"); the other sources
+# as "p50". Drop "50" once sources share a convention (teehr-fved#256).
+MEMBERS = ["p50", "50"]
 WINDOW_VOLUME_FILTER = "variable_name RLIKE '^volume_[0-9]{4}_sum$'"
 
 WATER_SUPPLY_METRICS_GROUPBY = [
@@ -152,7 +154,7 @@ def write_water_supply_metrics(
             ],
             secondary_filters=[
                 f"configuration_name IN ({_sql_list(secondary_configurations)})",
-                f"member = '{MEMBER}'",
+                f"member IN ({_sql_list(MEMBERS)})",
                 WINDOW_VOLUME_FILTER,
             ],
         )

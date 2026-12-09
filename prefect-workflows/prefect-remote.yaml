@@ -452,7 +452,7 @@ deployments:
     # Forecast sources to score; each needs a configuration_pairs row
     parameters: {
       "temp_dir_path": *temp_dir_path,
-      "secondary_configurations": ["cnrfc_forecast", "cdec_forecast"],
+      "secondary_configurations": ["cnrfc_forecast", "cdec_forecast", "nrcs_adjusted_forecast"],
       "start_spark_cluster": false
     }
     work_pool: *work_pool_medium
