@@ -8,7 +8,12 @@ import {
   secondaryTimeseriesQueryOptions,
 } from '@/shared/queries/timeseries';
 
-import { WATER_SUPPLY_SOURCES, getSource, type WaterSupplySource } from '../sources';
+import {
+  WATER_SUPPLY_SOURCES,
+  getSource,
+  getSourceWindows,
+  type WaterSupplySource,
+} from '../sources';
 import {
   buildForecastWindows,
   waterYearObservationRange,
@@ -99,7 +104,12 @@ export const useWaterSupplyForecasts = (
           {
             source,
             windows: forecastData
-              ? buildForecastWindows(forecastData, observations.data[index] ?? [], waterYear)
+              ? buildForecastWindows(
+                  forecastData,
+                  observations.data[index] ?? [],
+                  waterYear,
+                  getSourceWindows(source)
+                )
               : [],
           },
         ];

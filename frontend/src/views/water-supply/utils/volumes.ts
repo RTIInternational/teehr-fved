@@ -157,13 +157,14 @@ export const warnUnknownUnit = (unitName: string) => {
 
 /**
  * Group a water year's forecasts and observations by window, in KAF. Only
- * windows with forecasts are returned; values outside the water year are
- * dropped.
+ * windows with forecasts are returned, and only `windowKeys` when given;
+ * values outside the water year are dropped.
  */
 export const buildForecastWindows = (
   forecasts: Timeseries[],
   observations: Timeseries[],
-  waterYear: number
+  waterYear: number,
+  windowKeys?: readonly string[]
 ): ForecastWindow[] => {
   const windows = new Map<string, ForecastWindow>();
   const datesByWindow = new Map<string, ReturnType<typeof windowDates>>();
@@ -175,6 +176,7 @@ export const buildForecastWindows = (
   for (const series of forecasts) {
     const variable = parseWindowVariable(series.variable_name);
     if (variable?.statistic !== 'sum' || !series.reference_time || !series.member) continue;
+    if (windowKeys && !windowKeys.includes(variable.window)) continue;
     const { start } = datesOf(variable.window);
     const issueDate = dateOnly(series.reference_time);
 
