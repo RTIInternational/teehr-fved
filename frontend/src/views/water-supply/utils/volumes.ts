@@ -102,12 +102,22 @@ const windowDates = (window: string, waterYear: number) => {
   };
 };
 
+/** CBRFC official forecast members: reasonable max, 30%, most probable, 70%, reasonable min. */
+const CBRFC_OFFICIAL_MEMBERS = new Map([
+  ['crx', 'p10'],
+  ['c30', 'p30'],
+  ['cmp', 'p50'],
+  ['c70', 'p70'],
+  ['crn', 'p90'],
+]);
+
 /**
  * A member in the 'pXX' form: NRCS names exceedance members by number alone
- * ('50'), the other sources as 'p50'. Remove once sources share a convention
- * (teehr-fved#256).
+ * ('50'), CBRFC's official forecast by its own codes ('cmp'), the other
+ * sources as 'p50'. Remove once sources share a convention (teehr-fved#256).
  */
-export const normalizeMember = (member: string) => (/^\d+$/.test(member) ? `p${member}` : member);
+export const normalizeMember = (member: string) =>
+  CBRFC_OFFICIAL_MEMBERS.get(member) ?? (/^\d+$/.test(member) ? `p${member}` : member);
 
 /**
  * Exceedance probability of a member, for ordering: 'p10' -> 10. The minimum
