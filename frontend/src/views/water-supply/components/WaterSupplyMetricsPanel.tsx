@@ -58,7 +58,7 @@ export const WaterSupplyMetricsPanel = ({
   locationId,
   sourceIds,
 }: WaterSupplyMetricsPanelProps) => {
-  const { sources, selectedSources, setSourcePrefixes, requestedWindow, setWindow } =
+  const { sources, selectedSources, setSourceKeys, requestedWindow, setWindow } =
     useSourceSelection(sourceIds);
   // Kept in the dashboard, so the metric and view survive selecting another location.
   const { state, dispatch } = useDashboard();
@@ -144,7 +144,7 @@ export const WaterSupplyMetricsPanel = ({
           <SourceChips
             sources={sources}
             selectedSources={selectedSources}
-            onChange={setSourcePrefixes}
+            onChange={setSourceKeys}
           />
         )}
         {windowKeys.length > 0 && windowKey && (

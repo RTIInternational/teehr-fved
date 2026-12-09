@@ -7,7 +7,7 @@ import { getSourceColor, type WaterSupplySource } from '../sources';
 type SourceChipsProps = {
   sources: readonly WaterSupplySource[];
   selectedSources: readonly WaterSupplySource[];
-  onChange: (prefixes: string[]) => void;
+  onChange: (keys: string[]) => void;
 };
 
 /**
@@ -17,12 +17,12 @@ type SourceChipsProps = {
 export const SourceChips = ({ sources, selectedSources, onChange }: SourceChipsProps) => {
   const scheme = usePlotScheme();
   return (
-    <Chip.Group multiple value={selectedSources.map(({ prefix }) => prefix)} onChange={onChange}>
+    <Chip.Group multiple value={selectedSources.map(({ key }) => key)} onChange={onChange}>
       <Group gap={4} wrap="nowrap">
         {sources.map((source) => (
           <Chip
-            key={source.prefix}
-            value={source.prefix}
+            key={source.key}
+            value={source.key}
             size="xs"
             color={getSourceColor(source, scheme)}
           >

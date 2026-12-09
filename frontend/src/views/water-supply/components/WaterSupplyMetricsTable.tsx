@@ -48,7 +48,7 @@ export const WaterSupplyMetricsTable = ({ series, metric }: WaterSupplyMetricsTa
         </Table.Thead>
         <Table.Tbody>
           {series.map(({ source, byIssueMonth }) => (
-            <Table.Tr key={source.prefix}>
+            <Table.Tr key={source.key}>
               <Table.Th scope="row" className={styles.source}>
                 <span
                   className={styles.swatch}

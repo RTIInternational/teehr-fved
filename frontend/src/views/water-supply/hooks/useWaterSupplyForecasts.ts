@@ -10,8 +10,8 @@ import {
 
 import {
   WATER_SUPPLY_SOURCES,
-  getSource,
   getSourceWindows,
+  isSourceLocationId,
   type WaterSupplySource,
 } from '../sources';
 import {
@@ -80,7 +80,7 @@ export const useWaterSupplyForecasts = (
           locationId,
           ...aliases.data
             .map((alias) => alias.location_id_alias)
-            .filter((alias) => getSource(alias) === source),
+            .filter((alias) => isSourceLocationId(source, alias)),
         ],
         {
           configuration: source.observedConfiguration,
@@ -92,12 +92,12 @@ export const useWaterSupplyForecasts = (
     combine: combineResults,
   });
 
-  // Keyed by the sources' prefixes, so callers can pass a new array each render.
-  const sourceKey = sources.map(({ prefix }) => prefix).join(',');
+  // Keyed by the sources' keys, so callers can pass a new array each render.
+  const sourceKey = sources.map(({ key }) => key).join(',');
   const bySource = useMemo<SourceForecasts[]>(
     () =>
-      sourceKey.split(',').flatMap((prefix, index) => {
-        const source = WATER_SUPPLY_SOURCES.find((entry) => entry.prefix === prefix);
+      sourceKey.split(',').flatMap((key, index) => {
+        const source = WATER_SUPPLY_SOURCES.find((entry) => entry.key === key);
         if (!source) return [];
         const forecastData = forecasts.data[index];
         return [
