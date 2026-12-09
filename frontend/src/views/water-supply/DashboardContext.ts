@@ -12,8 +12,8 @@ export type DashboardState = {
    * The user's picks, shared by the forecasts and metrics panels and kept
    * across locations; each panel falls back where a location lacks a pick.
    */
-  /** Sources by prefix; null until the user picks: every source. */
-  sourcePrefixes: string[] | null;
+  /** Sources by key; null until the user picks: every source. */
+  sourceKeys: string[] | null;
   /** Null until the user picks: the first window. */
   window: string | null;
   metricKey: MetricKey;
@@ -42,7 +42,7 @@ type DashboardAction =
 
 export const initialState: DashboardState = {
   selectedLocation: null,
-  sourcePrefixes: null,
+  sourceKeys: null,
   window: null,
   metricKey: 'kge',
   metricsViewMode: 'chart',
@@ -54,7 +54,7 @@ export const reducer = (state: DashboardState, action: DashboardAction): Dashboa
     case ActionTypes.SELECT_LOCATION:
       return { ...state, selectedLocation: action.payload };
     case ActionTypes.SET_SOURCES:
-      return { ...state, sourcePrefixes: action.payload };
+      return { ...state, sourceKeys: action.payload };
     case ActionTypes.SET_WINDOW:
       return { ...state, window: action.payload };
     case ActionTypes.SET_METRIC:

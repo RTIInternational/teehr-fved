@@ -53,7 +53,7 @@ export const WaterSupplyForecastPanel = ({
   locationId,
   sourceIds,
 }: WaterSupplyForecastPanelProps) => {
-  const { sources, selectedSources, setSourcePrefixes, requestedWindow, setWindow } =
+  const { sources, selectedSources, setSourceKeys, requestedWindow, setWindow } =
     useSourceSelection(sourceIds);
   const [waterYear, setWaterYear] = useState(defaultWaterYear);
   // The source whose ensemble band is shown; null shows medians only, the default.
@@ -94,10 +94,10 @@ export const WaterSupplyForecastPanel = ({
         forecastWindow.observedTotal !== null || forecastWindow.observedToDate.length > 0
     ) ?? null;
   // A focused source that is no longer shown leaves medians only.
-  const focusedPrefix = series.some(({ source }) => source.prefix === requestedFocus)
+  const focusedKey = series.some(({ source }) => source.key === requestedFocus)
     ? requestedFocus
     : null;
-  const handleSourceClick = (prefix: string) => setFocus(prefix === focusedPrefix ? null : prefix);
+  const handleSourceClick = (key: string) => setFocus(key === focusedKey ? null : key);
 
   let body: ReactNode;
   if (sources.length === 0) {
@@ -141,7 +141,7 @@ export const WaterSupplyForecastPanel = ({
           <WaterSupplyChart
             series={series}
             observed={observed}
-            focusedPrefix={focusedPrefix}
+            focusedKey={focusedKey}
             onSourceClick={handleSourceClick}
           />
         </div>
@@ -163,7 +163,7 @@ export const WaterSupplyForecastPanel = ({
           <SourceChips
             sources={sources}
             selectedSources={selectedSources}
-            onChange={setSourcePrefixes}
+            onChange={setSourceKeys}
           />
         )}
         {windowKeys.length > 0 && (

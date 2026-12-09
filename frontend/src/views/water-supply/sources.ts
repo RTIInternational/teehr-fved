@@ -1,9 +1,10 @@
 import { seriesColor, type PlotScheme } from '@/shared/utils/plotColors';
 
 /**
- * Water supply forecast sources, by the ID prefix of the locations their data
- * is stored under: forecasts under IDs crosswalked to the site's `locations`
- * ID, observations under its location ID aliases.
+ * Water supply forecast sources, each with a unique `key`. `prefix` is the ID
+ * prefix of the locations a source's data is stored under: forecasts under IDs
+ * crosswalked to the site's `locations` ID, observations under its location ID
+ * aliases. Sources from one agency can share a prefix.
  *
  * Add a source here once its forecasts are ingested. `windows` lists the
  * windows (e.g. '0407') to show, for a source that also stores others;
@@ -11,18 +12,21 @@ import { seriesColor, type PlotScheme } from '@/shared/utils/plotColors';
  */
 export const WATER_SUPPLY_SOURCES = [
   {
+    key: 'cnrfc',
     prefix: 'cnrfc',
     label: 'CNRFC',
     forecastConfiguration: 'cnrfc_forecast',
     observedConfiguration: 'cnrfc_observed',
   },
   {
+    key: 'cdec',
     prefix: 'cdec',
     label: 'CA Bulletin 120',
     forecastConfiguration: 'cdec_forecast',
     observedConfiguration: 'cdec_observed',
   },
   {
+    key: 'nrcs',
     prefix: 'nrcs',
     label: 'NRCS',
     forecastConfiguration: 'nrcs_adjusted_forecast',
@@ -35,17 +39,23 @@ export const WATER_SUPPLY_SOURCES = [
 
 export type WaterSupplySource = (typeof WATER_SUPPLY_SOURCES)[number];
 
-export const WATER_SUPPLY_SOURCE_PREFIXES = WATER_SUPPLY_SOURCES.map(({ prefix }) => prefix);
+export const WATER_SUPPLY_SOURCE_PREFIXES = [
+  ...new Set(WATER_SUPPLY_SOURCES.map(({ prefix }) => prefix)),
+];
 
 /** The windows a source shows; undefined for all of them. */
 export const getSourceWindows = (source: WaterSupplySource): readonly string[] | undefined =>
   'windows' in source ? source.windows : undefined;
 
-const sourcePrefix = (locationId: string) => locationId.split('-', 1)[0];
+const locationIdPrefix = (locationId: string) => locationId.split('-', 1)[0];
 
-/** The source a location ID belongs to, e.g. 'cnrfc-FOLC1' -> CNRFC. */
-export const getSource = (locationId: string): WaterSupplySource | undefined =>
-  WATER_SUPPLY_SOURCES.find((source) => source.prefix === sourcePrefix(locationId));
+/** Whether `source`'s data is stored under a location ID, e.g. 'cnrfc-FOLC1' for CNRFC. */
+export const isSourceLocationId = (source: WaterSupplySource, locationId: string) =>
+  locationIdPrefix(locationId) === source.prefix;
+
+/** The sources whose data is stored under a location ID; sources can share one. */
+export const getLocationIdSources = (locationId: string): WaterSupplySource[] =>
+  WATER_SUPPLY_SOURCES.filter((source) => isSourceLocationId(source, locationId));
 
 /** A source's plot color in `scheme`, the same wherever it is drawn. */
 export const getSourceColor = (source: WaterSupplySource, scheme: PlotScheme, opacity = 1) =>

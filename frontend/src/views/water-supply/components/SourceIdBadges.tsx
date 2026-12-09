@@ -2,7 +2,7 @@ import { Badge, Group, Tooltip, type MantineSize } from '@mantine/core';
 
 import { usePlotScheme } from '@/shared/hooks/usePlotScheme';
 
-import { getSource, getSourceColor } from '../sources';
+import { getLocationIdSources, getSourceColor } from '../sources';
 
 type SourceIdBadgesProps = {
   /** A site's source location IDs, e.g. 'cnrfc-FOLC1'. */
@@ -14,7 +14,8 @@ type SourceIdBadgesProps = {
 
 /**
  * A site's source location IDs as badges in each source's chart color, showing
- * the source's own ID (e.g. "FOLC1") rather than the prefixed one.
+ * the source's own ID (e.g. "FOLC1") rather than the prefixed one. An ID shared
+ * by several sources takes the first one's color.
  */
 export const SourceIdBadges = ({
   sourceIds,
@@ -25,7 +26,7 @@ export const SourceIdBadges = ({
   return (
     <Group gap={4}>
       {sourceIds.map((id) => {
-        const source = getSource(id);
+        const [source] = getLocationIdSources(id);
         return (
           <Tooltip
             key={id}

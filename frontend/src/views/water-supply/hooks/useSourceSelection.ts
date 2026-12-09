@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 
 import { ActionTypes, useDashboard } from '../DashboardContext';
-import { WATER_SUPPLY_SOURCES, getSource } from '../sources';
+import { WATER_SUPPLY_SOURCES, isSourceLocationId } from '../sources';
 
 /**
  * The selected location's sources and the user's source and window picks,
@@ -13,18 +13,18 @@ import { WATER_SUPPLY_SOURCES, getSource } from '../sources';
  */
 export const useSourceSelection = (sourceIds: string[]) => {
   const { state, dispatch } = useDashboard();
-  const { sourcePrefixes, window: requestedWindow } = state;
+  const { sourceKeys, window: requestedWindow } = state;
 
   const sources = WATER_SUPPLY_SOURCES.filter((source) =>
-    sourceIds.some((id) => getSource(id) === source)
+    sourceIds.some((id) => isSourceLocationId(source, id))
   );
-  const pickedSources = sources.filter(({ prefix }) => sourcePrefixes?.includes(prefix));
+  const pickedSources = sources.filter(({ key }) => sourceKeys?.includes(key));
   const selectedSources = pickedSources.length > 0 ? pickedSources : sources;
 
-  const setSourcePrefixes = useCallback(
-    (prefixes: string[]) => {
+  const setSourceKeys = useCallback(
+    (keys: string[]) => {
       // Keep at least one source.
-      if (prefixes.length > 0) dispatch({ type: ActionTypes.SET_SOURCES, payload: prefixes });
+      if (keys.length > 0) dispatch({ type: ActionTypes.SET_SOURCES, payload: keys });
     },
     [dispatch]
   );
@@ -33,7 +33,7 @@ export const useSourceSelection = (sourceIds: string[]) => {
     [dispatch]
   );
 
-  return { sources, selectedSources, setSourcePrefixes, requestedWindow, setWindow };
+  return { sources, selectedSources, setSourceKeys, requestedWindow, setWindow };
 };
 
 /** The window shown when none is requested: Apr-Jul, which every source forecasts. */

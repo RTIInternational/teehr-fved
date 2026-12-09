@@ -165,7 +165,7 @@ const comparedForecastTraces = (
 ) => {
   const traces: Trace[] = [];
   const [outerBand] = memberBands(Object.keys(members));
-  const legend = { name: source.label, group: source.prefix };
+  const legend = { name: source.label, group: source.key };
   // A fixed legend position per source, whatever order the traces are drawn in.
   const legendrank = WATER_SUPPLY_SOURCES.indexOf(source) + 1;
 
@@ -239,7 +239,7 @@ const observedTraces = (
 const buildTraces = (
   series: ChartSeries[],
   observed: ChartSeries | null,
-  focusedPrefix: string | null,
+  focusedKey: string | null,
   scheme: PlotScheme
 ) => {
   // The focused source is drawn last, so its band and median sit on top.
@@ -247,12 +247,9 @@ const buildTraces = (
     series.length === 1
       ? detailedForecastTraces(series[0], scheme)
       : [...series]
-          .sort(
-            (a, b) =>
-              Number(a.source.prefix === focusedPrefix) - Number(b.source.prefix === focusedPrefix)
-          )
+          .sort((a, b) => Number(a.source.key === focusedKey) - Number(b.source.key === focusedKey))
           .flatMap((entry) =>
-            comparedForecastTraces(entry, entry.source.prefix === focusedPrefix, scheme)
+            comparedForecastTraces(entry, entry.source.key === focusedKey, scheme)
           );
 
   const dates = [...forecastTraces, ...observedTraces(observed, null, scheme)]
@@ -269,10 +266,10 @@ type WaterSupplyChartProps = {
   series: ChartSeries[];
   /** The series whose observations to plot, if any. */
   observed: ChartSeries | null;
-  /** When comparing, the source whose band is shown, by prefix; null for none. */
-  focusedPrefix: string | null;
-  /** Called with a source's prefix when its legend entry is clicked. */
-  onSourceClick: (prefix: string) => void;
+  /** When comparing, the source whose band is shown, by key; null for none. */
+  focusedKey: string | null;
+  /** Called with a source's key when its legend entry is clicked. */
+  onSourceClick: (key: string) => void;
 };
 
 /**
@@ -284,13 +281,13 @@ type WaterSupplyChartProps = {
 export const WaterSupplyChart = ({
   series,
   observed,
-  focusedPrefix,
+  focusedKey,
   onSourceClick,
 }: WaterSupplyChartProps) => {
   const plotRef = useRef<HTMLDivElement>(null);
   usePlotResize(plotRef);
   const scheme = usePlotScheme();
-  const handleSourceClick = useEffectEvent((prefix: string) => onSourceClick(prefix));
+  const handleSourceClick = useEffectEvent((key: string) => onSourceClick(key));
 
   useEffect(() => {
     const element = plotRef.current;
@@ -302,12 +299,12 @@ export const WaterSupplyChart = ({
       yaxis: { title: { text: 'Volume (KAF)' }, rangemode: 'tozero', tickformat: ',.0f' },
     });
 
-    const sourcePrefixes = new Set<string>(series.map(({ source }) => source.prefix));
+    const sourceKeys = new Set<string>(series.map(({ source }) => source.key));
     // A source's legend entry focuses it instead of hiding it; the panel's
     // source chips decide which sources are shown. Other entries toggle as usual.
     const onLegendClick = (event: Plotly.LegendClickEvent) => {
       const group = (event.data[event.curveNumber] as Partial<Plotly.PlotData>).legendgroup;
-      if (series.length < 2 || !group || !sourcePrefixes.has(group)) return true;
+      if (series.length < 2 || !group || !sourceKeys.has(group)) return true;
       handleSourceClick(group);
       return false;
     };
@@ -315,7 +312,7 @@ export const WaterSupplyChart = ({
     let active = true;
     Plotly.react(
       element,
-      buildTraces(series, observed, focusedPrefix, scheme),
+      buildTraces(series, observed, focusedKey, scheme),
       layout,
       plotConfig({ displayModeBar: 'hover' })
     )
@@ -329,7 +326,7 @@ export const WaterSupplyChart = ({
     return () => {
       active = false;
     };
-  }, [series, observed, focusedPrefix, scheme]);
+  }, [series, observed, focusedKey, scheme]);
 
   // Release Plotly's listeners and DOM when the chart goes away.
   useEffect(() => {
