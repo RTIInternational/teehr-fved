@@ -2,7 +2,7 @@ import { Badge, Group, Tooltip, type MantineSize } from '@mantine/core';
 
 import { usePlotScheme } from '@/shared/hooks/usePlotScheme';
 
-import { getLocationIdSources, getSourceColor } from '../sources';
+import { getLocationIdLabel, getLocationIdSources, getSourceColor } from '../sources';
 
 type SourceIdBadgesProps = {
   /** A site's source location IDs, e.g. 'cnrfc-FOLC1'. */
@@ -30,7 +30,7 @@ export const SourceIdBadges = ({
         return (
           <Tooltip
             key={id}
-            label={`${source?.label ?? 'Unknown source'} location ID`}
+            label={`${source ? getLocationIdLabel(source) : 'Unknown source'} location ID`}
             disabled={!withTooltip}
             withArrow
           >

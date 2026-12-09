@@ -8,7 +8,8 @@ import { seriesColor, type PlotScheme } from '@/shared/utils/plotColors';
  *
  * Add a source here once its forecasts are ingested. `windows` lists the
  * windows (e.g. '0407') to show, for a source that also stores others;
- * without it, every window with forecasts is shown.
+ * without it, every window with forecasts is shown. `locationIdLabel` names
+ * the location IDs of sources sharing a prefix; without it, `label` does.
  */
 export const WATER_SUPPLY_SOURCES = [
   {
@@ -35,6 +36,23 @@ export const WATER_SUPPLY_SOURCES = [
     // forecasts (e.g. May-Jul) for traceability.
     windows: ['0207', '0209', '0307', '0309', '0406', '0407', '0409'],
   },
+  // CBRFC's official and ESP forecasts are stored under the same location IDs.
+  {
+    key: 'cbrfc-official',
+    prefix: 'cbrfc',
+    label: 'CBRFC Official',
+    locationIdLabel: 'CBRFC',
+    forecastConfiguration: 'cbrfc_unregulated_official_forecast',
+    observedConfiguration: 'cbrfc_unregulated_observed',
+  },
+  {
+    key: 'cbrfc-esp',
+    prefix: 'cbrfc',
+    label: 'CBRFC ESP',
+    locationIdLabel: 'CBRFC',
+    forecastConfiguration: 'cbrfc_unregulated_esp_forecast',
+    observedConfiguration: 'cbrfc_unregulated_observed',
+  },
 ] as const;
 
 export type WaterSupplySource = (typeof WATER_SUPPLY_SOURCES)[number];
@@ -46,6 +64,10 @@ export const WATER_SUPPLY_SOURCE_PREFIXES = [
 /** The windows a source shows; undefined for all of them. */
 export const getSourceWindows = (source: WaterSupplySource): readonly string[] | undefined =>
   'windows' in source ? source.windows : undefined;
+
+/** What a source's location IDs are called, e.g. 'CBRFC' for both CBRFC sources. */
+export const getLocationIdLabel = (source: WaterSupplySource) =>
+  'locationIdLabel' in source ? source.locationIdLabel : source.label;
 
 const locationIdPrefix = (locationId: string) => locationId.split('-', 1)[0];
 
