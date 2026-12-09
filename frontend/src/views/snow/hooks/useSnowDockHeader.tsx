@@ -4,6 +4,8 @@ import { useCallback, type ReactNode } from 'react';
 import { formatLatLon } from '@/shared/utils/formatters';
 
 import { ActionTypes, useDashboard } from '../DashboardContext';
+import { datasetLabel } from '../utils/datasetNames';
+import { useCurrentTimestep } from './useCurrentTimestep';
 import type { SnowDockSection } from './useSnowDockSection';
 
 type SnowDockHeader = {
@@ -33,6 +35,8 @@ const formatTimestep = (time: string) =>
  */
 export const useSnowDockHeader = (section: SnowDockSection): SnowDockHeader => {
   const { state, dispatch } = useDashboard();
+  // The plot follows the map's date, so the header shows it rather than the date clicked
+  const mapTimestep = useCurrentTimestep();
   const {
     mapFilters,
     clickedPoint,
@@ -93,9 +97,9 @@ export const useSnowDockHeader = (section: SnowDockSection): SnowDockHeader => {
       icon: POINT_ICON,
       title: formatLatLon(clickedPoint.lat, clickedPoint.lon),
       subtitle: joinParts(
-        mapFilters.dataset,
+        mapFilters.dataset && datasetLabel(mapFilters.dataset),
         mapFilters.variable,
-        formatTimestep(clickedPoint.time)
+        mapTimestep && formatTimestep(mapTimestep)
       ),
     };
   }

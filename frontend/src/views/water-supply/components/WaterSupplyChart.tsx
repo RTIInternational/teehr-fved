@@ -2,16 +2,21 @@ import Plotly from 'plotly.js-dist-min';
 import { useEffect, useEffectEvent, useRef } from 'react';
 
 import { usePlotResize } from '@/shared/hooks/usePlotResize';
-import { plotConfig, plotLayout } from '@/shared/utils/plotLayout';
+import { usePlotScheme } from '@/shared/hooks/usePlotScheme';
+import { PLOT_THEMES, plotConfig, plotLayout, type PlotScheme } from '@/shared/utils/plotLayout';
 
 import { WATER_SUPPLY_SOURCES, getSourceColor, type WaterSupplySource } from '../sources';
 import { memberExceedance, type ForecastWindow, type VolumePoint } from '../utils/volumes';
 
-const OBSERVED_COLOR = '#000000';
-const MIN_MAX_COLOR = '#868e96';
-const BAND_OPACITY = [0.15, 0.3];
-/** Band opacity when sources are compared, low enough that overlaps stay readable. */
-const COMPARE_BAND_OPACITY = 0.12;
+/**
+ * Band opacities, outermost first, and when sources are compared (low enough
+ * that overlaps stay readable). About 1.5x in dark mode, where a faint fill
+ * barely separates from the background.
+ */
+const BAND_OPACITY: Record<PlotScheme, { bands: number[]; compare: number }> = {
+  light: { bands: [0.15, 0.3], compare: 0.12 },
+  dark: { bands: [0.22, 0.4], compare: 0.18 },
+};
 /** Sources issuing at most this often get a marker at each issue. */
 const MARKER_MAX_ISSUES = 24;
 
@@ -96,16 +101,20 @@ const medianMode = (points: VolumePoint[]) =>
   points.length <= MARKER_MAX_ISSUES ? 'lines+markers' : 'lines';
 
 /** One source in full detail: every band, the median, min/max and any other member. */
-const detailedForecastTraces = ({ source, forecastWindow: { members } }: ChartSeries) => {
+const detailedForecastTraces = (
+  { source, forecastWindow: { members } }: ChartSeries,
+  scheme: PlotScheme
+) => {
   const traces: Trace[] = [];
   const memberNames = Object.keys(members);
   const bands = memberBands(memberNames);
   const banded = new Set(bands.flatMap(({ high, low }) => [high, low]));
 
   bands.forEach((band, index) => {
-    const opacity = BAND_OPACITY[Math.min(index, BAND_OPACITY.length - 1)];
+    const { bands: opacities } = BAND_OPACITY[scheme];
+    const opacity = opacities[Math.min(index, opacities.length - 1)];
     traces.push(
-      ...bandTraces(members, band, getSourceColor(source, opacity), {
+      ...bandTraces(members, band, getSourceColor(source, scheme, opacity), {
         name: band.label,
         group: band.label,
         show: true,
@@ -132,10 +141,10 @@ const detailedForecastTraces = ({ source, forecastWindow: { members } }: ChartSe
         legendgroup: isMinMax ? 'min-max' : member,
         showlegend: !isMinMax || member === 'max' || !memberNames.includes('max'),
         line: isMedian
-          ? { color: getSourceColor(source), width: 2.5 }
+          ? { color: getSourceColor(source, scheme), width: 2.5 }
           : isMinMax
-            ? { color: MIN_MAX_COLOR, width: 1, dash: 'dot' }
-            : { color: getSourceColor(source), width: 1, dash: 'dash' },
+            ? { color: PLOT_THEMES[scheme].muted, width: 1, dash: 'dot' }
+            : { color: getSourceColor(source, scheme), width: 1, dash: 'dash' },
         marker: { size: 5 },
         hovertemplate: hover(exceedanceLabel(member)),
       });
@@ -151,7 +160,8 @@ const detailedForecastTraces = ({ source, forecastWindow: { members } }: ChartSe
  */
 const comparedForecastTraces = (
   { source, forecastWindow: { members } }: ChartSeries,
-  focused: boolean
+  focused: boolean,
+  scheme: PlotScheme
 ) => {
   const traces: Trace[] = [];
   const [outerBand] = memberBands(Object.keys(members));
@@ -164,7 +174,7 @@ const comparedForecastTraces = (
       ...bandTraces(
         members,
         outerBand,
-        getSourceColor(source, COMPARE_BAND_OPACITY),
+        getSourceColor(source, scheme, BAND_OPACITY[scheme].compare),
         // The median carries the legend entry when there is one.
         { ...legend, show: !members.p50 },
         `${source.label} `
@@ -179,7 +189,7 @@ const comparedForecastTraces = (
       name: legend.name,
       legendgroup: legend.group,
       legendrank,
-      line: { color: getSourceColor(source), width: focused ? 2.5 : 1.5 },
+      line: { color: getSourceColor(source, scheme), width: focused ? 2.5 : 1.5 },
       marker: { size: focused ? 5 : 4 },
       hovertemplate: hover(`${source.label} median`),
     });
@@ -187,9 +197,14 @@ const comparedForecastTraces = (
   return traces;
 };
 
-/** Observed volume to date and window total of the `observed` series, in black. */
-const observedTraces = (observed: ChartSeries | null, dateRange: [string, string] | null) => {
+/** Observed volume to date and window total of the `observed` series, in the scheme's observed color. */
+const observedTraces = (
+  observed: ChartSeries | null,
+  dateRange: [string, string] | null,
+  scheme: PlotScheme
+) => {
   if (!observed) return [];
+  const [observedColor] = PLOT_THEMES[scheme].observed;
   const {
     source,
     forecastWindow: { observedToDate, observedTotal },
@@ -201,7 +216,7 @@ const observedTraces = (observed: ChartSeries | null, dateRange: [string, string
       type: 'scatter',
       mode: 'lines+markers',
       name: `Observed to date (${source.label})`,
-      line: { color: OBSERVED_COLOR, width: 2 },
+      line: { color: observedColor, width: 2 },
       marker: { size: 6 },
       hovertemplate: hover(`Observed to date (${source.label})`),
     });
@@ -214,7 +229,7 @@ const observedTraces = (observed: ChartSeries | null, dateRange: [string, string
       type: 'scatter',
       mode: 'lines',
       name: `Observed total (${source.label})`,
-      line: { color: OBSERVED_COLOR, width: 1.5, dash: 'dash' },
+      line: { color: observedColor, width: 1.5, dash: 'dash' },
       hovertemplate: hover(`Observed total (${source.label})`),
     });
   }
@@ -224,26 +239,29 @@ const observedTraces = (observed: ChartSeries | null, dateRange: [string, string
 const buildTraces = (
   series: ChartSeries[],
   observed: ChartSeries | null,
-  focusedPrefix: string | null
+  focusedPrefix: string | null,
+  scheme: PlotScheme
 ) => {
   // The focused source is drawn last, so its band and median sit on top.
   const forecastTraces =
     series.length === 1
-      ? detailedForecastTraces(series[0])
+      ? detailedForecastTraces(series[0], scheme)
       : [...series]
           .sort(
             (a, b) =>
               Number(a.source.prefix === focusedPrefix) - Number(b.source.prefix === focusedPrefix)
           )
-          .flatMap((entry) => comparedForecastTraces(entry, entry.source.prefix === focusedPrefix));
+          .flatMap((entry) =>
+            comparedForecastTraces(entry, entry.source.prefix === focusedPrefix, scheme)
+          );
 
-  const dates = [...forecastTraces, ...observedTraces(observed, null)]
+  const dates = [...forecastTraces, ...observedTraces(observed, null, scheme)]
     .flatMap((trace) => (trace.x as string[] | undefined) ?? [])
     .sort();
   const dateRange: [string, string] | null =
     dates.length > 0 ? [dates[0], dates[dates.length - 1]] : null;
 
-  return [...forecastTraces, ...observedTraces(observed, dateRange)];
+  return [...forecastTraces, ...observedTraces(observed, dateRange, scheme)];
 };
 
 type WaterSupplyChartProps = {
@@ -271,13 +289,14 @@ export const WaterSupplyChart = ({
 }: WaterSupplyChartProps) => {
   const plotRef = useRef<HTMLDivElement>(null);
   usePlotResize(plotRef);
+  const scheme = usePlotScheme();
   const handleSourceClick = useEffectEvent((prefix: string) => onSourceClick(prefix));
 
   useEffect(() => {
     const element = plotRef.current;
     if (!element) return;
 
-    const layout = plotLayout({
+    const layout = plotLayout(scheme, {
       hovermode: 'x unified',
       xaxis: { type: 'date', title: { text: 'Date' } },
       yaxis: { title: { text: 'Volume (KAF)' }, rangemode: 'tozero', tickformat: ',.0f' },
@@ -296,7 +315,7 @@ export const WaterSupplyChart = ({
     let active = true;
     Plotly.react(
       element,
-      buildTraces(series, observed, focusedPrefix),
+      buildTraces(series, observed, focusedPrefix, scheme),
       layout,
       plotConfig({ displayModeBar: 'hover' })
     )
@@ -310,7 +329,7 @@ export const WaterSupplyChart = ({
     return () => {
       active = false;
     };
-  }, [series, observed, focusedPrefix]);
+  }, [series, observed, focusedPrefix, scheme]);
 
   // Release Plotly's listeners and DOM when the chart goes away.
   useEffect(() => {

@@ -14,6 +14,8 @@ import classes from './MultiSelectDropdown.module.css';
 
 type MultiSelectDropdownProps = Omit<InputBaseProps, 'value' | 'onChange'> & {
   data?: string[];
+  /** How an option is shown; defaults to the value itself. */
+  getLabel?: (value: string) => string;
   value: string[];
   onChange: (value: string[]) => void;
   placeholder?: string;
@@ -26,6 +28,7 @@ type MultiSelectDropdownProps = Omit<InputBaseProps, 'value' | 'onChange'> & {
  */
 const MultiSelectDropdown = ({
   data = [],
+  getLabel = (item) => item,
   value,
   onChange,
   placeholder,
@@ -109,7 +112,7 @@ const MultiSelectDropdown = ({
                     size="xs"
                     className={classes.checkbox}
                   />
-                  <span>{item}</span>
+                  <span>{getLabel(item)}</span>
                 </Group>
               </Combobox.Option>
             ))}

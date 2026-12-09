@@ -118,6 +118,17 @@ deployments:
     }
     work_pool: *work_pool
 
+  # NRCS Ingest
+  - name: ingest-nrcs-streamflow-forecasts-observations
+    version:
+    tags: []
+    description: Ingest NRCS AWDB streamflow forecasts and observations
+    entrypoint: workflows/ingests/nrcs_streamflow_forecasts_observations.py:ingest_nrcs_streamflow_forecasts_observations
+    parameters: {
+      "temp_dir_path": *temp_dir_path
+    }
+    work_pool: *work_pool
+
   # CDEC Ingest
   - name: ingest-cdec-water-supply
     version:
@@ -288,6 +299,19 @@ deployments:
     description: Create the forecast metrics table
     entrypoint: workflows/metrics/update_forecast_metrics.py:update_forecast_metrics_table
     parameters: {"temp_dir_path": *temp_dir_path, "start_spark_cluster": false}
+    work_pool: *work_pool
+
+  - name: update-water-supply-metrics-table
+    version:
+    tags: []
+    description: Create the water supply forecast metrics table (p50 metrics by issue month)
+    entrypoint: workflows/metrics/update_water_supply_metrics.py:update_water_supply_metrics_table
+    # Forecast sources to score; each needs a configuration_pairs row
+    parameters: {
+      "temp_dir_path": *temp_dir_path,
+      "secondary_configurations": ["cnrfc_forecast", "cdec_forecast"],
+      "start_spark_cluster": false
+    }
     work_pool: *work_pool
 
   - name: routine-table-maintenance

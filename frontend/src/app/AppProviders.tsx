@@ -9,7 +9,7 @@ import { AppRouter } from './routes/AppRouter';
 
 export function AppProviders() {
   return (
-    <MantineProvider theme={FvedTheme}>
+    <MantineProvider theme={FvedTheme} defaultColorScheme="auto">
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <AppRouter />

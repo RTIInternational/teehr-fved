@@ -6,14 +6,21 @@ API docs: https://wcc.sc.egov.usda.gov/awdbRestApi/swagger-ui/index.html#/
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime
 from typing import Any
 
-import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 BASE_URL = "https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1"
 DEFAULT_TIMEOUT = 60
+# The AWDB API intermittently returns 5xx errors; retry them with backoff.
+_RETRY = Retry(
+    total=4,
+    backoff_factor=2,
+    status_forcelist=(500, 502, 503, 504),
+    allowed_methods=("GET",),
+)
 
 
 class _DataResponse(list):
@@ -93,47 +100,16 @@ def _clean_params(params: dict[str, Any]) -> dict[str, Any]:
 
 def _get(endpoint: str, params: dict[str, Any], *, timeout: int = DEFAULT_TIMEOUT) -> Any:
     url = f"{BASE_URL}/{endpoint.lstrip('/')}"
-    response = requests.get(
-        url,
-        params=_clean_params(params),
-        headers={"accept": "application/json"},
-        timeout=timeout,
-    )
+    with requests.Session() as session:
+        session.mount("https://", HTTPAdapter(max_retries=_RETRY))
+        response = session.get(
+            url,
+            params=_clean_params(params),
+            headers={"accept": "application/json"},
+            timeout=timeout,
+        )
     response.raise_for_status()
     return response.json()
-
-
-def _water_year(dt: Any) -> int:
-    """Return the water year (October 1 to September 30) for a given date."""
-    ts = pd.to_datetime(dt, errors="coerce")
-    if pd.isna(ts):
-        raise ValueError(f"Invalid date: {dt!r}; cannot determine water year.")
-    return ts.year + 1 if ts.month >= 10 else ts.year
-
-
-def _water_year_bounds(
-    begin_date: str | datetime | pd.Timestamp | None,
-    end_date: str | datetime | pd.Timestamp | None,
-) -> tuple[str | None, str | None]:
-    """Return YYYY-MM-DD bounds for the full water year(s) covering begin_date and end_date."""
-    expanded_begin = None
-    expanded_end = None
-
-    if begin_date is not None:
-        ts_begin = pd.to_datetime(begin_date, errors="coerce")
-        if pd.isna(ts_begin):
-            raise ValueError(f"Invalid begin_publication_date: {begin_date!r}")
-        start_wy = _water_year(ts_begin)
-        expanded_begin = f"{start_wy - 1}-10-01"
-
-    if end_date is not None:
-        ts_end = pd.to_datetime(end_date, errors="coerce")
-        if pd.isna(ts_end):
-            raise ValueError(f"Invalid end_publication_date: {end_date!r}")
-        end_wy = _water_year(ts_end)
-        expanded_end = f"{end_wy}-09-30"
-
-    return expanded_begin, expanded_end
 
 
 def _get_data(
@@ -185,34 +161,15 @@ def _get_forecasts(
     end_publication_date: str | None = None,
     exceedence_probabilities: str | Sequence[str | int] | None = None,
     forecast_periods: str | Sequence[str] | None = None,
-    expand_water_years: bool = True,
     timeout: int = DEFAULT_TIMEOUT,
     **extra_params: Any,
 ) -> _ForecastResponse:
-    """Get forecast data from `/services/v1/forecasts`.
-
-    When `expand_water_years` is True (default), queries the full water year(s)
-    spanned by `begin_publication_date` and `end_publication_date` behind the
-    scenes to guarantee baseline periods and value_time can be derived.
-    """
-    api_begin_date = begin_publication_date
-    api_end_date = end_publication_date
-
-    if expand_water_years:
-        expanded_begin, expanded_end = _water_year_bounds(
-            begin_publication_date,
-            end_publication_date,
-        )
-        if expanded_begin is not None:
-            api_begin_date = expanded_begin
-        if expanded_end is not None:
-            api_end_date = expanded_end
-
+    """Get forecast data for the requested publication-date window."""
     params = {
         "stationTriplets": _to_csv(station_triplets, normalize_station_triplets=True),
         "elementCodes": _to_csv(element_codes),
-        "beginPublicationDate": api_begin_date,
-        "endPublicationDate": api_end_date,
+        "beginPublicationDate": begin_publication_date,
+        "endPublicationDate": end_publication_date,
         "exceedenceProbabilities": _to_csv(exceedence_probabilities),
         "forecastPeriods": _to_csv(forecast_periods),
     }

@@ -1,4 +1,5 @@
 import { Center, List, Loader, Stack, Text } from '@mantine/core';
+import { useDebouncedValue } from '@mantine/hooks';
 import { IconDatabaseOff } from '@tabler/icons-react';
 import { useQueries } from '@tanstack/react-query';
 import Plotly from 'plotly.js-dist-min';
@@ -8,16 +9,25 @@ import { teehrMapping } from '@/shared/api/gridded/variableAttrs';
 import FilterSidebarLayout from '@/shared/components/FilterSidebarLayout';
 import { useFilterSidebar } from '@/shared/hooks/useFilterSidebar';
 import { usePlotResize } from '@/shared/hooks/usePlotResize';
+import { usePlotScheme } from '@/shared/hooks/usePlotScheme';
+import { useDatasets } from '@/shared/queries/gridded/datasets';
 import { useEdrTimeseries } from '@/shared/queries/gridded/edr';
 import { usePolygonTimeseries } from '@/shared/queries/gridded/polygonTimeseries';
-import { variableAttrsQueryOptions } from '@/shared/queries/gridded/variableAttrs';
+import {
+  useVariableAttrs,
+  variableAttrsQueryOptions,
+} from '@/shared/queries/gridded/variableAttrs';
+import type { GriddedTimeseriesFilters } from '@/shared/types/gridded/timeseries';
 import { parseUtcTime, shortestStep } from '@/shared/utils/dates';
 import { formatUnitName, formatVariableName } from '@/shared/utils/formatters';
 import { seriesColor } from '@/shared/utils/plotColors';
-import { plotConfig, plotLayout } from '@/shared/utils/plotLayout';
+import { PLOT_THEMES, plotConfig, plotLayout } from '@/shared/utils/plotLayout';
 
 import { ActionTypes, timeseriesDatasets, useDashboard } from '../DashboardContext';
+import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
+import { datasetLabel } from '../utils/datasetNames';
 import GriddedTimeseriesControls from './GriddedTimeseriesControls';
+import { GriddedTimeseriesRange } from './GriddedTimeseriesRange';
 
 import styles from './GriddedTimeseriesPanel.module.css';
 
@@ -62,45 +72,61 @@ const GriddedTimeseriesPanel = () => {
     if (request) sidebar.closeIfOverlay();
   }
 
-  const datasets = timeseriesDatasets(timeseriesFilters, mapFilters.dataset);
+  // Ranges end at the map's date and follow it. Waiting until it settles means stepping
+  // through dates re-queries once, not on every step.
+  const mapTimestep = useCurrentTimestep();
+  const [rangeEnd] = useDebouncedValue(mapTimestep ?? undefined, 500);
+
+  const updateTimeseriesFilters = (patch: Partial<GriddedTimeseriesFilters>) =>
+    dispatch({ type: ActionTypes.UPDATE_TIMESERIES_FILTERS, payload: patch });
+
+  const allDatasets = useDatasets();
+  const datasets = timeseriesDatasets(timeseriesFilters, allDatasets.data);
+
+  // Every dataset plots the map's variable, matched by its teehr name (e.g. iSnobal's
+  // specific_mass for UA SWANN's SWE), once the map dataset's attributes load
+  const mapVariable = mapFilters.variable;
+  const mapVariableAttrs = useVariableAttrs(mapFilters.dataset);
+  const teehrVariable =
+    mapVariable && mapVariableAttrs.data
+      ? teehrMapping(mapVariable, mapVariableAttrs.data[mapVariable]).variable
+      : null;
+
+  // Until these load there is nothing to query yet, rather than no data
+  const inputsLoading = allDatasets.isLoading || mapVariableAttrs.isLoading;
+
   const series = useEdrTimeseries({
     ...timeseriesFilters,
     datasets,
-    preferredVariable: mapFilters.variable,
+    teehrVariable,
     lon: clickedPoint?.lon,
     lat: clickedPoint?.lat,
-    anchor: clickedPoint?.time,
+    anchor: rangeEnd,
   });
   const variableAttrs = useQueries({
     queries: datasets.map((ds) => variableAttrsQueryOptions(ds)),
   });
-  // Mean areal values are in the warehouse under the variable's teehr name, once its attributes load
-  const mapVariable = mapFilters.variable;
-  const polygonVariable =
-    mapVariable && variableAttrs.every((q) => !q.isLoading)
-      ? teehrMapping(mapVariable, variableAttrs.map((q) => q.data?.[mapVariable]).find(Boolean))
-          .variable
-      : null;
+  // Mean areal values are in the warehouse under the variable's teehr name
   const polygonSeries = usePolygonTimeseries({
     ...timeseriesFilters,
     datasets,
     locationId: polygonQuery?.location_id,
-    variable: polygonVariable,
-    anchor: polygonQuery?.time,
+    variable: teehrVariable,
+    anchor: rangeEnd,
   });
 
   // Point and polygon queries plot through the same series shape
   const { plotted, notes, isLoading }: PlotData = polygonQuery
     ? {
         plotted: (polygonSeries.data ?? []).map((ts) => ({
-          name: ts.configuration_name,
+          name: datasetLabel(ts.configuration_name),
           variable: formatVariableName(ts.variable_name),
           unit: formatUnitName(ts.unit_name),
           times: ts.timeseries.map((p) => p.value_time),
           values: ts.timeseries.map((p) => p.value),
         })),
         notes: polygonSeries.error ? [polygonSeries.error.message] : [],
-        isLoading: polygonSeries.isLoading,
+        isLoading: inputsLoading || polygonSeries.isLoading,
       }
     : {
         plotted: series.flatMap((s, i) => {
@@ -112,7 +138,7 @@ const GriddedTimeseriesPanel = () => {
           );
           return [
             {
-              name: s.datasetId,
+              name: datasetLabel(s.datasetId),
               variable: formatVariableName(mapping.variable || undefined),
               unit: formatUnitName(mapping.units),
               ...s.data,
@@ -120,38 +146,86 @@ const GriddedTimeseriesPanel = () => {
             },
           ];
         }),
+        // Datasets with nothing to plot here are left off without a note
         notes: series.flatMap((s) =>
-          s.skipped ? [s.skipped] : s.error ? [`${s.datasetId}: ${s.error}`] : []
+          s.noData || !(s.skipped ?? s.error)
+            ? []
+            : [`${datasetLabel(s.datasetId)}: ${s.skipped ?? s.error}`]
         ),
-        isLoading: series.some((s) => s.isLoading),
+        isLoading: inputsLoading || series.some((s) => s.isLoading),
       };
   usePlotResize(plotRef, !!request && !isLoading && plotted.length > 0);
+  const scheme = usePlotScheme();
 
   useEffect(() => {
     if (!plotRef.current || !request || plotted.length === 0) return;
+    // A variable or unit every series shares labels the y axis; one that differs labels each series
+    const shared = (key: 'variable' | 'unit') =>
+      plotted.every((s) => s[key] === plotted[0][key]) ? plotted[0][key] : null;
+    const sharedVariable = shared('variable');
+    const sharedUnit = shared('unit');
+    const yTitle = [sharedVariable, sharedUnit && `(${sharedUnit})`].filter(Boolean).join(' ');
+
     const traces = plotted.map((s, i) => ({
       ...withGaps(s),
-      name: `${s.name} · ${s.variable}${s.unit ? ` (${s.unit})` : ''}`,
+      name:
+        s.name +
+        (sharedVariable === null ? ` · ${s.variable}` : '') +
+        (sharedUnit === null && s.unit ? ` (${s.unit})` : ''),
       type: 'scatter',
       mode: 'lines+markers',
       connectgaps: false,
       marker: { size: 4 },
-      line: { color: seriesColor(i) },
+      line: { color: seriesColor(scheme, i) },
       hovertemplate:
         '<b>%{fullData.name}</b><br>' +
         'Date: %{x}<br>' +
         `${s.variable}: %{y}${s.unit ? ' ' + s.unit : ''}<br>` +
         '<extra></extra>',
     }));
-    const sharedUnit = plotted.every((s) => s.unit === plotted[0].unit) ? plotted[0].unit : '';
+
+    // Only within the plotted data: Plotly would widen the axis to reach the line
+    // Compared as times: the series' and the map's timestamps may be formatted differently
+    const mapTime = mapTimestep ? parseUtcTime(mapTimestep) : NaN;
+    const times = plotted.flatMap((s) => s.times.map(parseUtcTime));
+    const showMapDate = times.some((t) => t <= mapTime) && times.some((t) => t >= mapTime);
 
     void Plotly.react(
       plotRef.current,
       traces as Partial<Plotly.ScatterData>[],
       // Plotly 3 dropped string titles; they must be `{ text }`.
-      plotLayout({
+      plotLayout(scheme, {
         xaxis: { title: { text: 'Time' }, type: 'date' },
-        yaxis: { title: { text: sharedUnit || 'Value' } },
+        // The map's date, so the plot and map visibly line up
+        shapes: showMapDate
+          ? [
+              {
+                type: 'line',
+                xref: 'x',
+                yref: 'paper',
+                x0: mapTimestep,
+                x1: mapTimestep,
+                y0: 0,
+                y1: 1,
+                line: { color: PLOT_THEMES[scheme].muted, width: 1, dash: 'dot' },
+              },
+            ]
+          : [],
+        annotations: showMapDate
+          ? [
+              {
+                xref: 'x',
+                yref: 'paper',
+                x: mapTimestep,
+                y: 1,
+                yanchor: 'bottom',
+                text: 'Map date',
+                showarrow: false,
+                font: { size: 10, color: PLOT_THEMES[scheme].muted },
+              },
+            ]
+          : [],
+        yaxis: { title: { text: yTitle || 'Value' } },
         showlegend: true,
       }),
       plotConfig({ displayModeBar: false })
@@ -184,6 +258,14 @@ const GriddedTimeseriesPanel = () => {
         </Text>
       </Stack>
     );
+  } else if (datasets.length === 0) {
+    plotBody = (
+      <Center h="100%">
+        <Text size="sm" c="dimmed">
+          No datasets selected. Choose datasets in the filters.
+        </Text>
+      </Center>
+    );
   } else if (plotted.length === 0) {
     plotBody = (
       <Stack h="100%" align="center" justify="center" gap="xs">
@@ -214,14 +296,18 @@ const GriddedTimeseriesPanel = () => {
       filters={
         <GriddedTimeseriesControls
           timeseriesFilters={timeseriesFilters}
-          updateTimeseriesFilters={(patch) =>
-            dispatch({ type: ActionTypes.UPDATE_TIMESERIES_FILTERS, payload: patch })
-          }
-          activeDataset={mapFilters.dataset}
+          updateTimeseriesFilters={updateTimeseriesFilters}
         />
       }
     >
-      {plotBody}
+      <div className={styles.panel}>
+        <GriddedTimeseriesRange
+          timeseriesFilters={timeseriesFilters}
+          updateTimeseriesFilters={updateTimeseriesFilters}
+          datasets={datasets}
+        />
+        <div className={styles.body}>{plotBody}</div>
+      </div>
     </FilterSidebarLayout>
   );
 };

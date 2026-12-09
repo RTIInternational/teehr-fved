@@ -25,6 +25,7 @@ type MapDataDockProps = {
   onSectionChange?: (section: string) => void;
   icon?: ReactNode;
   title?: ReactNode;
+  /** Text is shown dimmed and truncated; any other node is rendered as is. */
   subtitle?: ReactNode;
   /** Shows a close button that calls this, e.g. to clear the selection. */
   onClose?: () => void;
@@ -106,10 +107,12 @@ export const MapDataDock = ({
                     {title}
                   </Text>
                 )}
-                {subtitle && (
+                {!subtitle ? null : typeof subtitle === 'string' ? (
                   <Text size="xs" c="dimmed" truncate>
                     {subtitle}
                   </Text>
+                ) : (
+                  subtitle
                 )}
               </Box>
             )}

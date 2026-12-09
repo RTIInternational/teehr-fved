@@ -75,7 +75,8 @@ const monthStart = (year: number, month: number) => {
 
 type WindowVariable = { window: string; statistic: 'sum' | 'cumsum' };
 
-const parseWindowVariable = (variableName: string): WindowVariable | null => {
+/** The window and statistic of a window variable, e.g. 'volume_0407_sum'; null for others. */
+export const parseWindowVariable = (variableName: string): WindowVariable | null => {
   const match = WINDOW_VARIABLE.exec(variableName);
   if (!match) return null;
   return { window: `${match[1]}${match[2]}`, statistic: match[3] as WindowVariable['statistic'] };
@@ -112,7 +113,8 @@ export const memberExceedance = (member: string) => {
   return match ? Number(match[1]) : null;
 };
 
-const toKaf = (value: number, unitName: string) => {
+/** A volume in KAF; null for units without a conversion. */
+export const toKaf = (value: number, unitName: string) => {
   const factor = KAF_PER_UNIT[unitName];
   return factor === undefined ? null : value * factor;
 };
@@ -140,7 +142,7 @@ export const compareWindows = (a: string, b: string) => {
 };
 
 const warnedUnits = new Set<string>();
-const warnUnknownUnit = (unitName: string) => {
+export const warnUnknownUnit = (unitName: string) => {
   if (warnedUnits.has(unitName)) return;
   warnedUnits.add(unitName);
   console.warn(`Water supply: skipping volumes in unsupported unit '${unitName}'`);

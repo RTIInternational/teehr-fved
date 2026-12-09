@@ -7,7 +7,10 @@ type FvedLogoProps = {
   size?: number;
 };
 
-/** USBR seal beside the "FVED" wordmark, in white for dark backgrounds. */
+/**
+ * USBR seal beside the "FVED" wordmark. The seal is in full color with a white
+ * outline; the wordmark takes the surrounding text color, so set it where the logo is placed.
+ */
 export const FvedLogo = ({ size = 54 }: FvedLogoProps) => (
   <Group align="center" justify="center" gap={size * 0.185} wrap="nowrap">
     <Image src="/usbr-seal-white.png" alt="USBR Logo" w={size} />

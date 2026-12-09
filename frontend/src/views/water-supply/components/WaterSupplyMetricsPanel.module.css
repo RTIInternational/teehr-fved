@@ -1,0 +1,37 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.toolbar {
+  flex: 0 0 auto;
+  padding-bottom: var(--mantine-spacing-xs);
+}
+
+/* Stays right-aligned beside the source, window and metric toggles. */
+.viewToggle {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The chart and table size themselves to 100% of this box. */
+.content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.caption {
+  flex: 0 0 auto;
+  padding-top: 4px;
+}

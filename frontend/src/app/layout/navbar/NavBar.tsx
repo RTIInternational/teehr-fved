@@ -1,4 +1,13 @@
-import { AppShell, Center, Divider, Image, NavLink, ScrollArea, Text } from '@mantine/core';
+import {
+  AppShell,
+  Center,
+  Divider,
+  Image,
+  NavLink,
+  ScrollArea,
+  Text,
+  Tooltip,
+} from '@mantine/core';
 import { IconExternalLink } from '@tabler/icons-react';
 import { NavLink as RouterLink } from 'react-router-dom';
 
@@ -6,6 +15,7 @@ import { useAuth } from '@/shared/auth';
 import { FvedLogo } from '@/shared/components/FvedLogo';
 import { newViews } from '@/views/registry';
 
+import { ColorSchemeToggle } from './ColorSchemeToggle';
 import { UserLogin } from './UserLogin';
 
 import classes from './NavBar.module.css';
@@ -31,6 +41,10 @@ export const NavBar = () => {
         <UserLogin />
         <Divider />
       </AppShell.Section>
+      <AppShell.Section>
+        <ColorSchemeToggle />
+        <Divider />
+      </AppShell.Section>
       <AppShell.Section grow component={ScrollArea}>
         <div>
           <Text
@@ -46,13 +60,20 @@ export const NavBar = () => {
           {newViews.map((view) => {
             const ViewIcon = view.icon;
             return (
-              <NavLink
+              <Tooltip
                 key={view.id}
-                renderRoot={(props) => <RouterLink to={view.path} {...props} />}
-                label={view.label}
-                disabled={view.disabled}
-                leftSection={<ViewIcon size={20} />}
-              />
+                label={view.summary}
+                position="right"
+                withArrow
+                openDelay={300}
+              >
+                <NavLink
+                  renderRoot={(props) => <RouterLink to={view.path} {...props} />}
+                  label={view.label}
+                  disabled={view.disabled}
+                  leftSection={<ViewIcon size={20} />}
+                />
+              </Tooltip>
             );
           })}
         </div>
@@ -83,7 +104,9 @@ export const NavBar = () => {
             target="_blank"
             rel="noopener noreferrer"
           >
-            <Image src="/RTI_logo_rgb_sm.png" alt="RTI International" w={150} />
+            {/* A version for each color scheme; the other is hidden. */}
+            <Image src="/RTI_logo_rgb_sm.png" alt="RTI International" w={150} darkHidden />
+            <Image src="/RTI_logo_w_sm.png" alt="RTI International" w={150} lightHidden />
           </a>
         </Center>
       </AppShell.Section>

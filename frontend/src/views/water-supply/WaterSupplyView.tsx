@@ -1,5 +1,11 @@
 import { Alert } from '@mantine/core';
-import { IconAlertTriangle, IconChartLine, IconInfoCircle, IconMapPin } from '@tabler/icons-react';
+import {
+  IconAlertTriangle,
+  IconChartLine,
+  IconInfoCircle,
+  IconMapPin,
+  IconTable,
+} from '@tabler/icons-react';
 import { useCallback } from 'react';
 
 import { useMap } from '@/core/map';
@@ -8,8 +14,10 @@ import { LocationSearch } from '@/views/components/LocationSearch';
 import { MapDataDock } from '@/views/components/MapDataDock';
 import { MapViewLayout } from '@/views/components/MapViewLayout';
 
+import { SourceIdBadges } from './components/SourceIdBadges';
 import { WaterSupplyForecastPanel } from './components/WaterSupplyForecastPanel';
 import { WaterSupplyMapLayers } from './components/WaterSupplyMapLayers';
+import { WaterSupplyMetricsPanel } from './components/WaterSupplyMetricsPanel';
 import { ActionTypes, useDashboard } from './DashboardContext';
 import { DashboardProvider } from './DashboardProvider';
 import { useWaterSupplyLocations } from './hooks/useWaterSupplyLocations';
@@ -100,7 +108,7 @@ const WaterSupplyContent = () => {
           icon={<IconMapPin size={18} style={{ flexShrink: 0 }} />}
           placeholder={!selectedLocation && 'Select a location on the map to view its forecasts.'}
           title={selectedLocation?.name}
-          subtitle={selectedLocation?.primary_location_id}
+          subtitle={sourceIds.length > 0 && <SourceIdBadges sourceIds={sourceIds} withTooltip />}
           onClose={() => selectLocation(null)}
           closeLabel="Clear selected location"
           sections={
@@ -112,6 +120,18 @@ const WaterSupplyContent = () => {
                     icon: <IconChartLine size={16} />,
                     content: (
                       <WaterSupplyForecastPanel
+                        key={selectedLocation.primary_location_id}
+                        locationId={selectedLocation.primary_location_id}
+                        sourceIds={sourceIds}
+                      />
+                    ),
+                  },
+                  {
+                    value: 'metrics',
+                    label: 'Metrics',
+                    icon: <IconTable size={16} />,
+                    content: (
+                      <WaterSupplyMetricsPanel
                         key={selectedLocation.primary_location_id}
                         locationId={selectedLocation.primary_location_id}
                         sourceIds={sourceIds}

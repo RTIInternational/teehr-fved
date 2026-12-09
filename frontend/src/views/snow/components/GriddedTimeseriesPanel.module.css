@@ -17,3 +17,17 @@
   margin: 0;
   padding-bottom: var(--mantine-spacing-xs);
 }
+
+/* The range toolbar above the plot, which fills the rest. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
