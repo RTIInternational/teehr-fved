@@ -33,9 +33,10 @@ logging.getLogger("teehr").setLevel(logging.INFO)
 
 WATER_SUPPLY_METRICS_TABLE_NAME = "water_supply_metrics_by_issue_month"
 
-# Median members. NRCS names them by number alone ("50"); the other sources
-# as "p50". Drop "50" once sources share a convention (teehr-fved#256).
-MEMBERS = ["p50", "50"]
+# Median members. Most sources name them "p50"; NRCS by number alone ("50")
+# and CBRFC's official forecast "cmp" (most probable). Drop the extras once
+# sources share a convention (teehr-fved#256).
+MEMBERS = ["p50", "50", "cmp"]
 WINDOW_VOLUME_FILTER = "variable_name RLIKE '^volume_[0-9]{4}_sum$'"
 
 WATER_SUPPLY_METRICS_GROUPBY = [
