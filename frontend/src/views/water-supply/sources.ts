@@ -20,6 +20,12 @@ export const WATER_SUPPLY_SOURCES = [
     forecastConfiguration: 'cdec_forecast',
     observedConfiguration: 'cdec_observed',
   },
+  {
+    prefix: 'nrcs',
+    label: 'NRCS',
+    forecastConfiguration: 'nrcs_adjusted_forecast',
+    observedConfiguration: 'nrcs_adjusted_observed',
+  },
 ] as const;
 
 export type WaterSupplySource = (typeof WATER_SUPPLY_SOURCES)[number];
