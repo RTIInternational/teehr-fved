@@ -36,6 +36,11 @@ export const useSourceSelection = (sourceIds: string[]) => {
   return { sources, selectedSources, setSourcePrefixes, requestedWindow, setWindow };
 };
 
-/** The requested window if `windowKeys` has it, else the first. */
-export const resolveWindow = (requestedWindow: string | null, windowKeys: string[]) =>
-  requestedWindow && windowKeys.includes(requestedWindow) ? requestedWindow : windowKeys[0];
+/** The window shown when none is requested: Apr-Jul, which every source forecasts. */
+const DEFAULT_WINDOW = '0407';
+
+/** The requested window if `windowKeys` has it, else Apr-Jul, else the first. */
+export const resolveWindow = (requestedWindow: string | null, windowKeys: string[]) => {
+  if (requestedWindow && windowKeys.includes(requestedWindow)) return requestedWindow;
+  return windowKeys.includes(DEFAULT_WINDOW) ? DEFAULT_WINDOW : windowKeys[0];
+};

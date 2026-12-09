@@ -103,6 +103,13 @@ const windowDates = (window: string, waterYear: number) => {
 };
 
 /**
+ * A member in the 'pXX' form: NRCS names exceedance members by number alone
+ * ('50'), the other sources as 'p50'. Remove once sources share a convention
+ * (teehr-fved#256).
+ */
+export const normalizeMember = (member: string) => (/^\d+$/.test(member) ? `p${member}` : member);
+
+/**
  * Exceedance probability of a member, for ordering: 'p10' -> 10. The minimum
  * is the least likely to be exceeded and the maximum the most likely.
  */
@@ -150,13 +157,14 @@ export const warnUnknownUnit = (unitName: string) => {
 
 /**
  * Group a water year's forecasts and observations by window, in KAF. Only
- * windows with forecasts are returned; values outside the water year are
- * dropped.
+ * windows with forecasts are returned, and only `windowKeys` when given;
+ * values outside the water year are dropped.
  */
 export const buildForecastWindows = (
   forecasts: Timeseries[],
   observations: Timeseries[],
-  waterYear: number
+  waterYear: number,
+  windowKeys?: readonly string[]
 ): ForecastWindow[] => {
   const windows = new Map<string, ForecastWindow>();
   const datesByWindow = new Map<string, ReturnType<typeof windowDates>>();
@@ -168,6 +176,7 @@ export const buildForecastWindows = (
   for (const series of forecasts) {
     const variable = parseWindowVariable(series.variable_name);
     if (variable?.statistic !== 'sum' || !series.reference_time || !series.member) continue;
+    if (windowKeys && !windowKeys.includes(variable.window)) continue;
     const { start } = datesOf(variable.window);
     const issueDate = dateOnly(series.reference_time);
 
@@ -189,7 +198,7 @@ export const buildForecastWindows = (
         };
         windows.set(variable.window, window);
       }
-      (window.members[series.member] ??= []).push({ date: issueDate, kaf });
+      (window.members[normalizeMember(series.member)] ??= []).push({ date: issueDate, kaf });
     }
   }
 
