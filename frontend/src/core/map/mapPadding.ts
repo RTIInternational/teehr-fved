@@ -1,10 +1,12 @@
-import type { Map as MapLibreMap } from 'maplibre-gl';
+import type { LngLatBoundsLike, Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect } from 'react';
 
 import { useMap } from './MapContext';
 
 /** MapLibre types every side as optional; the map always reports all four. */
 type Padding = { top: number; right: number; bottom: number; left: number };
+
+const NO_PADDING: Padding = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /**
  * Changes the map's padding without moving what is on screen. Later camera
@@ -36,6 +38,18 @@ export const setPaddingInPlace = (map: MapLibreMap, padding: Partial<Padding>) =
     next.top + (height - next.top - next.bottom) / 2,
   ]);
   map.jumpTo({ center, padding: next });
+};
+
+/**
+ * Fits bounds to the whole map, ignoring its padding, for bounds that came from
+ * getBounds() (which also covers the whole map). Fitting them within the padding
+ * would zoom out a little on every round trip.
+ */
+export const fitBoundsIgnoringPadding = (map: MapLibreMap, bounds: LngLatBoundsLike) => {
+  const { top, right, bottom, left } = map.getPadding();
+  setPaddingInPlace(map, NO_PADDING);
+  map.fitBounds(bounds, { duration: 0 });
+  setPaddingInPlace(map, { top, right, bottom, left });
 };
 
 /**
