@@ -6,7 +6,9 @@ import {
   IconChevronDown,
   IconChevronUp,
 } from '@tabler/icons-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+
+import { useMap, useMapBottomInset } from '@/core/map';
 
 import styles from './MapDataDock.module.css';
 
@@ -69,9 +71,47 @@ export const MapDataDock = ({
     setCollapsed(false);
   }
 
+  // How much of the map's bottom edge the dock covers, so the map centers on
+  // what is still in view. Normal and minimized docks are measured; an expanded
+  // one keeps the normal size's inset.
+  const map = useMap();
+  const dockRef = useRef<HTMLDivElement>(null);
+  const [insets, setInsets] = useState({ normal: 0, collapsed: 0 });
+  const isPlaceholder = Boolean(placeholder);
+  const size = isPlaceholder
+    ? 'normal'
+    : collapsed
+      ? 'collapsed'
+      : expanded
+        ? 'expanded'
+        : 'normal';
+  useEffect(() => {
+    const dock = dockRef.current;
+    if (!map || !dock || size === 'expanded') return;
+    const measure = () => {
+      const mapBottom = map.getContainer().getBoundingClientRect().bottom;
+      const inset = Math.max(0, Math.round(mapBottom - dock.getBoundingClientRect().top));
+      setInsets((previous) =>
+        previous[size] === inset ? previous : { ...previous, [size]: inset }
+      );
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(dock);
+    return () => observer.disconnect();
+  }, [map, size, isPlaceholder]);
+  useMapBottomInset(size === 'collapsed' ? insets.collapsed : insets.normal);
+
   if (placeholder) {
     return (
-      <Paper shadow="md" radius="md" px="md" py="sm" withBorder className={styles.dock}>
+      <Paper
+        ref={dockRef}
+        shadow="md"
+        radius="md"
+        px="md"
+        py="sm"
+        withBorder
+        className={styles.dock}
+      >
         <Group gap="xs" wrap="nowrap">
           {icon}
           <Text size="sm" c="dimmed">
@@ -84,6 +124,7 @@ export const MapDataDock = ({
 
   return (
     <Paper
+      ref={dockRef}
       shadow="md"
       radius="md"
       withBorder
