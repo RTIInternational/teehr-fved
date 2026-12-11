@@ -8,7 +8,7 @@ import {
 } from '@tabler/icons-react';
 import { useCallback } from 'react';
 
-import { useMap } from '@/core/map';
+import { flyToInView, useMap } from '@/core/map';
 import type { MapLocation } from '@/shared/types/locations';
 import { LocationSearch } from '@/views/components/LocationSearch';
 import { MapDataDock } from '@/views/components/MapDataDock';
@@ -45,7 +45,8 @@ const WaterSupplyContent = () => {
   const handleSearchSelect = useCallback(
     (location: MapLocation) => {
       selectLocation(location);
-      map?.flyTo({
+      if (!map) return;
+      flyToInView(map, {
         center: location.coordinates,
         zoom: Math.max(map.getZoom(), 10),
         duration: 700,

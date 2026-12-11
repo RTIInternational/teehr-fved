@@ -6,7 +6,7 @@ export {
   MapPopupTitle,
   type MapPopupHandle,
 } from './MapPopup';
-export { fitBoundsIgnoringPadding, useMapBottomInset } from './mapPadding';
+export { fitBoundsIgnoringPadding, flyToInView, useMapBottomInset } from './mapPadding';
 export { MapProvider } from './MapProvider';
 export { MapStage } from './MapStage';
 export { pmtilesProtocol } from './pmtilesProtocol';

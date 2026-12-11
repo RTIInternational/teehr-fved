@@ -1,4 +1,4 @@
-import type { LngLatBoundsLike, Map as MapLibreMap } from 'maplibre-gl';
+import type { FlyToOptions, LngLatBoundsLike, Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect } from 'react';
 
 import { useMap } from './MapContext';
@@ -52,6 +52,26 @@ export const fitBoundsIgnoringPadding = (map: MapLibreMap, bounds: LngLatBoundsL
   setPaddingInPlace(map, { top, right, bottom, left });
 };
 
+/** Where each map is flying with flyToInView, until it gets there or stops. */
+const flights = new WeakMap<MapLibreMap, FlyToOptions>();
+
+/**
+ * flyTo that stays on course when the map's padding changes on the way, as it
+ * does when the move also opens or resizes the dock: useMapBottomInset turns
+ * the flight toward the same target, framed within the new padding.
+ */
+export const flyToInView = (map: MapLibreMap, options: FlyToOptions) => {
+  map.flyTo(options);
+  // Reduced motion makes flyTo a jump, which is already over.
+  if (!map.isEasing()) return;
+
+  flights.set(map, options);
+  const subscription = map.on('moveend', () => {
+    subscription.unsubscribe();
+    if (flights.get(map) === options) flights.delete(map);
+  });
+};
+
 /**
  * Tells the shared map how much of its bottom edge a panel covers, so camera
  * moves center on the part still in view. Pass 0 when the panel covers nothing;
@@ -63,8 +83,30 @@ export const useMapBottomInset = (inset: number) => {
   useEffect(() => {
     if (!map) return;
     // Always leave some of the map to frame things in.
-    const maxInset = Math.round(map.getContainer().clientHeight * 0.75);
-    setPaddingInPlace(map, { bottom: Math.min(inset, maxInset) });
+    const bottom = Math.min(inset, Math.round(map.getContainer().clientHeight * 0.75));
+    if (!map.isEasing()) {
+      setPaddingInPlace(map, { bottom });
+      return;
+    }
+    if (map.getPadding().bottom === bottom) return;
+
+    // A camera animation is under way, and any camera change stops it. Turn a
+    // flyToInView flight toward its target with the new padding; it started a
+    // frame or two ago, so this reads as one flight.
+    const flight = flights.get(map);
+    if (flight) {
+      flyToInView(map, { ...flight, padding: { ...map.getPadding(), bottom } });
+      return;
+    }
+
+    // Any other animation (a fit, a drag's glide) can't be turned, so let it
+    // finish, then ease in the padding, which moves what it centered to the new
+    // middle.
+    const subscription = map.on('moveend', () => {
+      subscription.unsubscribe();
+      map.easeTo({ padding: { ...map.getPadding(), bottom }, duration: 300 });
+    });
+    return () => subscription.unsubscribe();
   }, [map, inset]);
 
   useEffect(() => {
