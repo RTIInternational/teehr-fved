@@ -8,7 +8,7 @@ import {
 } from '@tabler/icons-react';
 import { useCallback, useMemo } from 'react';
 
-import { useMap } from '@/core/map';
+import { flyToInView, useMap } from '@/core/map';
 import LocationMetrics from '@/shared/components/LocationMetrics';
 import MapFilterButton from '@/shared/components/MapFilterButton';
 import MapLegend from '@/shared/components/MapLegend';
@@ -62,7 +62,8 @@ const StreamflowContent = () => {
   const handleSearchSelect = useCallback(
     (location: MapLocation) => {
       selectLocation(location);
-      map?.flyTo({
+      if (!map) return;
+      flyToInView(map, {
         center: location.coordinates,
         zoom: Math.max(map.getZoom(), 10),
         duration: 700,

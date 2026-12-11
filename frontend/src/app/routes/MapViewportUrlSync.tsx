@@ -1,7 +1,8 @@
+import type { Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import { useMap } from '@/core/map';
+import { fitBoundsIgnoringPadding, useMap } from '@/core/map';
 import {
   bboxBoundsToString,
   formatBboxFromBounds,
@@ -39,22 +40,30 @@ export const MapViewportUrlSync = ({ enabled }: MapViewportUrlSyncProps) => {
   const map = useMap();
   const [searchParams, setSearchParams] = useSearchParams();
   const enabledRef = useRef(enabled);
-  const skipNextMoveEndRef = useRef(false);
+  // Set while applying a bbox, so the moves that causes aren't written back.
+  const applyingBboxRef = useRef(false);
   const lastAppliedBboxRef = useRef<string | null>(null);
 
   useEffect(() => {
     enabledRef.current = enabled;
   }, [enabled]);
 
+  // The camera moves without animation, so every moveend fires before this returns.
+  const applyBbox = (map: MapLibreMap, bbox: BboxBounds) => {
+    applyingBboxRef.current = true;
+    try {
+      fitBoundsIgnoringPadding(map, bbox);
+    } finally {
+      applyingBboxRef.current = false;
+    }
+  };
+
   useEffect(() => {
     if (!map) return;
 
     const subscription = map.on('moveend', () => {
       if (!enabledRef.current) return;
-      if (skipNextMoveEndRef.current) {
-        skipNextMoveEndRef.current = false;
-        return;
-      }
+      if (applyingBboxRef.current) return;
 
       const bbox = formatBboxFromBounds(map.getBounds());
       writeLastBbox(bbox);
@@ -86,9 +95,8 @@ export const MapViewportUrlSync = ({ enabled }: MapViewportUrlSyncProps) => {
     if (parsedFromUrl && bboxInUrl) {
       const currentBbox = formatBboxFromBounds(map.getBounds());
       if (bboxInUrl !== currentBbox && bboxInUrl !== lastAppliedBboxRef.current) {
-        skipNextMoveEndRef.current = true;
         lastAppliedBboxRef.current = bboxInUrl;
-        map.fitBounds(parsedFromUrl, { duration: 0 });
+        applyBbox(map, parsedFromUrl);
       }
       writeLastBbox(bboxInUrl);
       return;
@@ -102,9 +110,8 @@ export const MapViewportUrlSync = ({ enabled }: MapViewportUrlSyncProps) => {
     if (!savedBbox) return;
 
     const bboxString = bboxBoundsToString(savedBbox);
-    skipNextMoveEndRef.current = true;
     lastAppliedBboxRef.current = bboxString;
-    map.fitBounds(savedBbox, { duration: 0 });
+    applyBbox(map, savedBbox);
     setSearchParams(
       (previous) => {
         if (previous.get('bbox') === bboxString) {
