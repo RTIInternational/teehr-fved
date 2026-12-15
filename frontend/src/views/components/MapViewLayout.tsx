@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { MapLoadingBar, MapLoadingLabel } from './MapLoadingIndicator';
+import { MapToolbar, type MapExtent } from './MapToolbar';
 import { useMapLoadingStatus } from './useMapLoadingStatus';
 
 import styles from './MapViewLayout.module.css';
@@ -20,6 +21,8 @@ type MapViewLayoutProps = {
    * the map stays usable throughout.
    */
   loading?: string | null;
+  /** What the toolbar's "Zoom to data extent" fits; null or omitted while there is none. */
+  dataExtent?: MapExtent | null;
 };
 
 /**
@@ -32,6 +35,7 @@ export const MapViewLayout = ({
   topRight,
   bottom,
   loading = null,
+  dataExtent = null,
 }: MapViewLayoutProps) => {
   const status = useMapLoadingStatus(loading);
 
@@ -44,6 +48,7 @@ export const MapViewLayout = ({
         {topLeft}
         <MapLoadingLabel visible={status.visible} label={status.label} />
       </div>
+      <MapToolbar dataExtent={dataExtent} />
       {topRight && <div className={styles.topRight}>{topRight}</div>}
       {bottom}
     </div>

@@ -15,6 +15,7 @@ import MapLegend from '@/shared/components/MapLegend';
 import TimeseriesComponent from '@/shared/components/TimeseriesComponent';
 import { useMetricLocations } from '@/shared/queries/metrics';
 import type { MapLocation } from '@/shared/types/locations';
+import { pointsExtent } from '@/shared/utils/geojson';
 import { LocationSearch } from '@/views/components/LocationSearch';
 import { MapDataDock } from '@/views/components/MapDataDock';
 import { MapViewLayout } from '@/views/components/MapViewLayout';
@@ -52,6 +53,7 @@ const StreamflowContent = () => {
       : locations.isFetching
         ? 'Loading locations…'
         : null;
+  const dataExtent = useMemo(() => pointsExtent(locations.data), [locations.data]);
   const noLocations = locations.isSuccess && locations.data.features.length === 0;
 
   const handleMapError = useCallback(
@@ -90,6 +92,7 @@ const StreamflowContent = () => {
   return (
     <MapViewLayout
       loading={loading}
+      dataExtent={dataExtent}
       mapLayers={
         <StreamflowMapLayers
           locations={locations.data}

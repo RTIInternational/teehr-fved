@@ -6,10 +6,11 @@ import {
   IconMapPin,
   IconTable,
 } from '@tabler/icons-react';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { flyToInView, useMap } from '@/core/map';
 import type { MapLocation } from '@/shared/types/locations';
+import { pointsExtent } from '@/shared/utils/geojson';
 import { LocationSearch } from '@/views/components/LocationSearch';
 import { MapDataDock } from '@/views/components/MapDataDock';
 import { MapViewLayout } from '@/views/components/MapViewLayout';
@@ -29,6 +30,7 @@ const WaterSupplyContent = () => {
   const sites = useWaterSupplyLocations();
 
   const loading = sites.isFetching ? 'Loading locations…' : null;
+  const dataExtent = useMemo(() => pointsExtent(sites.data?.locations), [sites.data?.locations]);
   const noLocations = sites.isSuccess && sites.data.locations.features.length === 0;
 
   const selectLocation = useCallback(
@@ -63,6 +65,7 @@ const WaterSupplyContent = () => {
   return (
     <MapViewLayout
       loading={loading}
+      dataExtent={dataExtent}
       mapLayers={
         <WaterSupplyMapLayers
           locations={sites.data?.locations}

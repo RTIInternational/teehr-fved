@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 
-import { discoverPolygonLayers, getTilesLegend } from '@/shared/api/gridded/tiles';
+import { discoverPolygonLayers, getTileJson, getTilesLegend } from '@/shared/api/gridded/tiles';
 
 export const usePolygonLayers = () =>
   useQuery({
@@ -39,4 +39,27 @@ export const useTilesLegend = (
       previousQuery?.queryKey[1] === datasetId && previousQuery?.queryKey[3] === variable
         ? previous
         : undefined,
+  });
+
+const fetchTileJson = async (
+  datasetId: string | null | undefined,
+  variable: string | null | undefined
+) => {
+  if (!datasetId || !variable) {
+    throw new Error('Dataset and variable required to retrieve the extent');
+  }
+
+  return getTileJson(datasetId, variable);
+};
+
+/** A dataset's extent in lat/lon ([west, south, east, north]), from its TileJSON; null if it has none. */
+export const useDatasetBounds = (
+  datasetId: string | null | undefined,
+  variable: string | null | undefined
+) =>
+  useQuery({
+    queryKey: ['gridded', datasetId, 'tilejson', variable],
+    queryFn: () => fetchTileJson(datasetId, variable),
+    enabled: !!datasetId && !!variable,
+    select: (data) => data.bounds ?? null,
   });

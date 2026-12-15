@@ -44,6 +44,22 @@ export const getTilesLegend = (
   );
 };
 
+// TileJSON for one variable. bounds is the grid's extent in lat/lon ([west, south, east, north]),
+// sampled along its edges, so it covers projected grids whose edges curve in lat/lon.
+export type TileJsonResponse = {
+  bounds?: [number, number, number, number];
+  minzoom?: number;
+  maxzoom?: number;
+};
+
+// TilesPlugin requires the tile size here too, as for tiles (422 without it).
+export const getTileJson = (datasetId: string, variable: string) => {
+  const params = new URLSearchParams({ variables: variable, width: '256', height: '256' });
+  return griddedApiCall<TileJsonResponse>(
+    `/api/datasets/${encodeURIComponent(datasetId)}/tiles/WebMercatorQuad/tilejson.json?${params.toString()}`
+  );
+};
+
 // Note: {z}/{y}/{x} order (y before x) is required by TilesPlugin.
 export const buildGriddedTileUrl = (
   datasetId: string,

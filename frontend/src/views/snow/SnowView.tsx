@@ -1,6 +1,7 @@
 import { Alert } from '@mantine/core';
 import { IconAlertTriangle, IconChartLine, IconListDetails } from '@tabler/icons-react';
 
+import { useDatasetBounds } from '@/shared/queries/gridded/tiles';
 import { MapDataDock, type MapDataDockSection } from '@/views/components/MapDataDock';
 import { MapViewLayout } from '@/views/components/MapViewLayout';
 
@@ -11,6 +12,7 @@ import { SnowLegend } from './components/SnowLegend';
 import { SnowMapLayers } from './components/SnowMapLayers';
 import { ActionTypes, useDashboard } from './DashboardContext';
 import { DashboardProvider } from './DashboardProvider';
+import { useDatasetVariable } from './hooks/useDatasetVariable';
 import { useSnowDefaults } from './hooks/useSnowDefaults';
 import { useSnowDockHeader } from './hooks/useSnowDockHeader';
 import { useSnowDockSection } from './hooks/useSnowDockSection';
@@ -23,6 +25,7 @@ const SnowContent = () => {
 
   useSnowDefaults();
   const loading = useSnowLoading();
+  const datasetBounds = useDatasetBounds(state.mapFilters.dataset, useDatasetVariable());
 
   const sections: MapDataDockSection[] = [
     {
@@ -44,6 +47,7 @@ const SnowContent = () => {
   return (
     <MapViewLayout
       loading={loading}
+      dataExtent={datasetBounds.data}
       mapLayers={<SnowMapLayers />}
       topLeft={<SnowLegend />}
       topRight={
