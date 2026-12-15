@@ -6,6 +6,7 @@ import { useVariableAttrs } from '@/shared/queries/gridded/variableAttrs';
 
 import { useDashboard } from '../DashboardContext';
 import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
+import { useDatasetVariable } from '../hooks/useDatasetVariable';
 import { useOverlayLegends } from '../hooks/useOverlayLegends';
 import { datasetLabel } from '../utils/datasetNames';
 import GriddedColorBar from './GriddedColorBar';
@@ -15,7 +16,13 @@ export const SnowLegend = () => {
   const { state } = useDashboard();
   const { dataset, variable, colorRamp, colorRampMin, colorRampMax } = state.mapFilters;
 
-  const tilesLegend = useTilesLegend(dataset, variable, colorRamp, colorRampMin, colorRampMax);
+  const tilesLegend = useTilesLegend(
+    dataset,
+    useDatasetVariable(),
+    colorRamp,
+    colorRampMin,
+    colorRampMax
+  );
   const overlayLegends = useOverlayLegends(state.activeOverlays);
   const variableAttrs = useVariableAttrs(dataset);
   const timestep = useCurrentTimestep();
