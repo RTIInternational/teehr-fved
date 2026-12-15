@@ -1,0 +1,19 @@
+/* Top-center, between the legend and the right-hand stack. */
+.toolbar {
+  position: absolute;
+  top: var(--mantine-spacing-sm);
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+/* Narrow screens have no room at the top: the right-hand stack spans the width
+   beside the menu button. Halfway down the right edge is clear. */
+@media (max-width: $mantine-breakpoint-sm) {
+  .toolbar {
+    top: 50%;
+    left: auto;
+    right: var(--mantine-spacing-sm);
+    transform: translateY(-50%);
+  }
+}
