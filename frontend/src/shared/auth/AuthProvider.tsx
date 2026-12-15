@@ -2,13 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 
 import { AuthContext } from './AuthContext';
 import {
-  ensureFreshToken,
   getKeycloak,
   initKeycloak,
   login,
   logout,
   parseRoles,
   signup,
+  startTokenRefresh,
 } from './keycloak';
 
 export const AuthProvider = ({ children }: React.PropsWithChildren) => {
@@ -19,6 +19,7 @@ export const AuthProvider = ({ children }: React.PropsWithChildren) => {
 
   useEffect(() => {
     let mounted = true;
+    let stopTokenRefresh: (() => void) | undefined;
 
     const boot = async () => {
       try {
@@ -43,14 +44,13 @@ export const AuthProvider = ({ children }: React.PropsWithChildren) => {
           setUsername(null);
           setRoles([]);
         };
-        kc.onTokenExpired = async () => {
-          const token = await ensureFreshToken();
-          if (!token) {
+        if (isAuthenticated) {
+          stopTokenRefresh = startTokenRefresh(() => {
             setAuthenticated(false);
             setUsername(null);
             setRoles([]);
-          }
-        };
+          });
+        }
       } catch (error) {
         console.error('Failed to initialize Keycloak:', error);
       } finally {
@@ -64,6 +64,7 @@ export const AuthProvider = ({ children }: React.PropsWithChildren) => {
 
     return () => {
       mounted = false;
+      stopTokenRefresh?.();
     };
   }, []);
 

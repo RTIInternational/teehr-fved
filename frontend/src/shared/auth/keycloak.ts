@@ -79,6 +79,51 @@ export const ensureFreshToken = async () => {
   }
 };
 
+const REFRESH_INTERVAL_MS = 60_000;
+const REFRESH_MIN_VALIDITY_S = 70;
+
+/**
+ * Keeps the access token fresh in the background, so synchronous readers of
+ * `keycloak.token` (map tile requests in mapTransformRequest) never send an
+ * expired token. Every REFRESH_INTERVAL_MS, and whenever the tab becomes
+ * visible again (browsers throttle timers in background tabs), it refreshes
+ * the token if it has less than REFRESH_MIN_VALIDITY_S left.
+ *
+ * `onRefreshFailed` runs when a refresh fails and the token has expired, e.g.
+ * once the SSO session has timed out. A failure while the token is still valid
+ * (a brief network error) is retried on the next tick.
+ *
+ * Returns a function that stops the refresh.
+ */
+export const startTokenRefresh = (onRefreshFailed: () => void) => {
+  const refresh = async () => {
+    if (!keycloak.token) {
+      return;
+    }
+    try {
+      await keycloak.updateToken(REFRESH_MIN_VALIDITY_S);
+    } catch {
+      if (keycloak.isTokenExpired()) {
+        onRefreshFailed();
+      }
+    }
+  };
+
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'visible') {
+      void refresh();
+    }
+  };
+
+  const interval = setInterval(() => void refresh(), REFRESH_INTERVAL_MS);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  return () => {
+    clearInterval(interval);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+  };
+};
+
 export const parseRoles = () => {
   if (!keycloak.tokenParsed) {
     return [];
