@@ -21,3 +21,6 @@ print(f"✅ Successfully loaded cu-swe-aws-access-key-id into Prefect Secret blo
 cu_swe_aws_secret_access_key = os.getenv("CU_SWE_AWS_SECRET_ACCESS_KEY")
 Secret(value=cu_swe_aws_secret_access_key).save(name="cu-swe-aws-secret-access-key", overwrite=True)
 print(f"✅ Successfully loaded cu-swe-aws-secret-access-key into Prefect Secret block.")
+hydroforecast_api_key = os.getenv("HYDROFORECAST_API_KEY")
+Secret(value=hydroforecast_api_key).save(name="hydroforecast-api-key", overwrite=True)
+print("✅ Successfully loaded hydroforecast-api-key into Prefect Secret block.")
