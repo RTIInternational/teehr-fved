@@ -10,7 +10,7 @@ import styles from './GriddedColorBar.module.css';
 
 type GriddedColorBarProps = {
   legend: TilesLegendResponse;
-  // Labels the range in teehr's units; the legend itself is in the variable's stored units
+  // Labels the range in the units shown; the legend itself is in the variable's stored units
   mapping?: TeehrMapping | null;
 };
 
@@ -25,6 +25,15 @@ const formatTick = (value: number): string =>
   value !== 0 && Math.abs(value) < 1e-3
     ? value.toExponential(2)
     : Number(value.toPrecision(3)).toString();
+
+// Class breaks as NOHRSC labels them: two decimals below 1, two significant figures below 100,
+// whole numbers above (in inches, 0.04, 0.39, 3.9, 39, 197)
+const formatClassBreak = (value: number): string => {
+  const magnitude = Math.abs(value);
+  if (magnitude < 1) return Number(value.toFixed(2)).toString();
+  if (magnitude < 100) return Number(value.toPrecision(2)).toString();
+  return Math.round(value).toString();
+};
 
 const percent = (fraction: number) => `${fraction * 100}%`;
 
@@ -82,9 +91,11 @@ const GriddedColorBar = ({ legend, mapping }: GriddedColorBarProps) => {
         <div className={styles.labels}>
           {ticks.map(({ value, position }, i) => (
             <span key={i} className={styles.tick} style={{ bottom: percent(position) }}>
-              {i === ticks.length - 1 && topIsOpenEnded && !classed
-                ? `≥ ${formatTick(shown(value))}`
-                : formatTick(shown(value))}
+              {classed
+                ? formatClassBreak(shown(value))
+                : i === ticks.length - 1 && topIsOpenEnded
+                  ? `≥ ${formatTick(shown(value))}`
+                  : formatTick(shown(value))}
             </span>
           ))}
         </div>

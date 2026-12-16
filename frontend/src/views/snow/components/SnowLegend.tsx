@@ -10,6 +10,7 @@ import { useDatasetVariable } from '../hooks/useDatasetVariable';
 import { useGriddedStyle } from '../hooks/useGriddedStyle';
 import { useOverlayLegends } from '../hooks/useOverlayLegends';
 import { datasetLabel } from '../utils/datasetNames';
+import { displayMapping } from '../utils/displayUnits';
 import GriddedColorBar from './GriddedColorBar';
 
 /** Color bar for the gridded layer plus the legends of active overlays. */
@@ -45,7 +46,11 @@ export const SnowLegend = () => {
           {colorLegend && (
             <GriddedColorBar
               legend={colorLegend}
-              mapping={variable ? teehrMapping(variable, variableAttrs.data?.[variable]) : null}
+              mapping={
+                variable
+                  ? displayMapping(teehrMapping(variable, variableAttrs.data?.[variable]))
+                  : null
+              }
             />
           )}
           {overlayLegends.map(({ id, label, entries }) => (
