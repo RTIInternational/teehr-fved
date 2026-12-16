@@ -10,6 +10,7 @@ import type { PointQuery } from '@/shared/types/gridded/maps';
 
 import { ActionTypes, useDashboard } from '../DashboardContext';
 import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
+import { displayMapping } from '../utils/displayUnits';
 import { POLYGON_FILL_LAYER_ID } from '../utils/layerOrder';
 
 type PointPopup = EdrPointArgs & {
@@ -28,7 +29,7 @@ const formatValue = (
   return 'N/A';
 };
 
-/** The value at a clicked point, shown the teehr way (the repo stores other units). */
+/** The value at a clicked point, under its teehr name in the units the snow view shows. */
 const PointValueContent = ({ point }: { point: EdrPointArgs }) => {
   const value = useEdrPointValue(point);
   const variableAttrs = useVariableAttrs(point.dataset);
@@ -51,7 +52,9 @@ const PointValueContent = ({ point }: { point: EdrPointArgs }) => {
     );
   }
 
-  const mapping = teehrMapping(point.variable, variableAttrs.data?.[point.variable]);
+  const mapping = displayMapping(
+    teehrMapping(point.variable, variableAttrs.data?.[point.variable])
+  );
   return (
     <>
       <MapPopupTitle>{mapping.variable}</MapPopupTitle>
