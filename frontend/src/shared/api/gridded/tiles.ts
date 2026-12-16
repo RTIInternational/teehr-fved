@@ -35,13 +35,13 @@ export const buildPmtilesUrl = (layerId: string) =>
 export const getTilesLegend = (
   datasetId: string,
   variable: string,
-  colorRamp = 'raster/plasma',
+  style = 'raster/plasma',
   min = 0,
   max = 100
 ) => {
   const params = new URLSearchParams({
     variables: variable,
-    style: colorRamp,
+    style,
     colorscalerange: `${min},${max}`,
     belowmincolor: 'transparent',
     f: 'application/json',
@@ -72,13 +72,13 @@ export const buildGriddedTileUrl = (
   datasetId: string,
   variable: string,
   timestep: string,
-  colorRamp = 'raster/plasma',
+  style = 'raster/plasma',
   min = 0,
   max = 100
 ) => {
   const params = new URLSearchParams({
     variables: variable,
-    style: colorRamp,
+    style,
     colorscalerange: `${min},${max}`,
     belowmincolor: 'transparent',
     width: '256',

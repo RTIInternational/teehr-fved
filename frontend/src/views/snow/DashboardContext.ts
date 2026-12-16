@@ -44,9 +44,6 @@ export const initialState: DashboardState = {
     dataset: null,
     variable: null,
     selectedTime: null,
-    colorRamp: 'raster/plasma',
-    colorRampMin: 0,
-    colorRampMax: 100,
   },
 
   activeOverlays: [], // string[] of overlay IDs currently shown on the map

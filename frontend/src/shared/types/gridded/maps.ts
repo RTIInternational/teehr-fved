@@ -14,9 +14,6 @@ export type MapFilters = {
   variable: string | null;
   /** The time the user picked (naive UTC); null for the latest. Each dataset shows its closest. */
   selectedTime: string | null;
-  colorRamp: string;
-  colorRampMin: number;
-  colorRampMax: number;
 };
 
 export type SelectedLocation = {

@@ -6,6 +6,7 @@ import { ensureFreshToken } from '@/shared/auth/keycloak';
 
 import { useDashboard } from '../DashboardContext';
 import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
+import { useGriddedStyle } from '../hooks/useGriddedStyle';
 import {
   RASTER_LAYER_ID,
   RASTER_SOURCE_ID,
@@ -13,24 +14,21 @@ import {
   snowBeforeId,
 } from '../utils/layerOrder';
 
-/** The selected dataset's raster tiles for the current timestep and color ramp. */
+/** The selected dataset's raster tiles for the current timestep, in its variable's style. */
 export const GriddedRasterLayer = () => {
   const map = useMap();
   const { state } = useDashboard();
-  const { dataset, variable, colorRamp, colorRampMin, colorRampMax } = state.mapFilters;
+  const { dataset, variable } = state.mapFilters;
   const timestep = useCurrentTimestep();
+  const griddedStyle = useGriddedStyle();
+  const style = griddedStyle?.style;
+  const min = griddedStyle?.min;
+  const max = griddedStyle?.max;
 
   useEffect(() => {
-    if (!map || !dataset || !variable || !timestep) return;
+    if (!map || !dataset || !variable || !timestep || !style || min == null || max == null) return;
 
-    const tileUrl = buildGriddedTileUrl(
-      dataset,
-      variable,
-      timestep,
-      colorRamp,
-      colorRampMin,
-      colorRampMax
-    );
+    const tileUrl = buildGriddedTileUrl(dataset, variable, timestep, style, min, max);
     let cancelled = false;
 
     // The shared transformRequest reads the current token synchronously, so
@@ -53,7 +51,7 @@ export const GriddedRasterLayer = () => {
       cancelled = true;
       removeMapResources(map, [RASTER_LAYER_ID], [RASTER_SOURCE_ID]);
     };
-  }, [map, dataset, variable, timestep, colorRamp, colorRampMin, colorRampMax]);
+  }, [map, dataset, variable, timestep, style, min, max]);
 
   return null;
 };
