@@ -1,6 +1,7 @@
 primary_location_id,secondary_location_id
 fved-0001,cdec-SBF
 fved-0001,cnrfc-FRAC1
+fved-0001,hf-millerton_lake
 fved-0002,cnrfc-HIDC1
 fved-0003,cnrfc-POHC1
 fved-0003,nwm12-21609641
@@ -11,6 +12,7 @@ fved-0003,nwm31-21609641
 fved-0003,cdec-POH
 fved-0004,cdec-AMF
 fved-0004,cnrfc-FOLC1
+fved-0004,hf-folsom_lake
 fved-0005,nrcs-12362500:MT:USGS
 fved-0005,nwrfc-HHWM8
 fved-0005,nwm12-22964998
@@ -64,8 +66,10 @@ fved-0013,nwm20-24540979
 fved-0013,nwm21-24540979
 fved-0013,nwm30-24540979
 fved-0013,nwm31-24540979
+fved-0013,hf-owyhee_reservoir
 fved-0014,nrcs-12505001:WA:USGS
 fved-0014,nwrfc-PARW1
+fved-0014,hf-yakima_river_near_parker_wa
 fved-0015,nrcs-07099400:CO:USGS
 fved-0015,arbrfc-PDAC2
 fved-0016,nrcs-06054500:MT:USGS
@@ -80,6 +84,7 @@ fved-0019,mbrfc-SETW4
 fved-0020,nrcs-09361500:CO:USGS
 fved-0020,cbrfc-DRGC2
 fved-0020,rise-392-2361-502
+fved-0020,hf-animas_river_at_durango_co_13070
 fved-0021,nrcs-09211150:WY:USGS
 fved-0021,cbrfc-GBRW4
 fved-0022,nrcs-09251000:CO:USGS
@@ -110,6 +115,7 @@ fved-0028,nrcs-09050700:CO:USGS
 fved-0028,cbrfc-DIRC2
 fved-0029,nrcs-09080190:CO:USGS
 fved-0029,cbrfc-RURC2
+fved-0029,hf-ruedi_reservoir_at_fryingpan_river
 fved-0030,nrcs-09406000:UT:USGS
 fved-0030,cbrfc-VIRU1
 fved-0034,nrcs-09379900:AZ:USGS
@@ -158,7 +164,24 @@ fved-0057,nrcs-08247500:NM:USGS
 fved-0057,wgrfc-SAOC2
 fved-0058,nrcs-08316000:NM:USGS
 fved-0059,cnrfc-KLAO3
+fved-0059,hf-upper_klamath_lake_at_klamath_falls
+fved-0060,hf-trinity_lake
+fved-0061,hf-sprague_river_near_chiloquin_or
+fved-0062,hf-williamson_river_below_chiloquin
+fved-0063,hf-scoggins_dam_henry_hagg_lake
+fved-0064,hf-keechelus_reservoir
+fved-0065,hf-cle_elum_reservoir
+fved-0066,hf-kachess_reservoir
+fved-0067,hf-bumping_reservoir
+fved-0068,hf-rimrock_reservoir
+fved-0069,hf-big_thompson_river_above_lake_estes_co
 fved-0071,nwrfc-MYKO3
+fved-0072,hf-canyon_ferry
+fved-0073,hf-little_river_near_tecumseh_ok
+fved-0074,hf-lake_thunderbird_near_norman_ok
+fved-0076,hf-north_fork_gunnison_river_above_mouth_near_lazear
+fved-0078,hf-ivanhoe_creek_at_nast_co
+fved-0079,hf-hunter_creek_at_aspen
 fved-0088,cbrfc-DLAC2
 fved-0089,nrcs-09152500:CO:USGS
 fved-0089,cbrfc-GJNC2
