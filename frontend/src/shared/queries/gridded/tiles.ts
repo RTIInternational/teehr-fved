@@ -9,32 +9,39 @@ export const usePolygonLayers = () =>
     select: (data) => data.items,
   });
 
+// A gridded layer's tile style and its range, in the variable's stored units
+type LegendStyle = { style: string; min: number; max: number };
+
 const fetchTilesLegend = async (
   datasetId: string | null | undefined,
   variable: string | null | undefined,
-  colorRamp: string,
-  min: number,
-  max: number
+  legendStyle: LegendStyle | null
 ) => {
-  if (!datasetId || !variable) {
-    throw new Error('Dataset and variable required to retrieve the legend');
+  if (!datasetId || !variable || !legendStyle) {
+    throw new Error('Dataset, variable and style required to retrieve the legend');
   }
 
-  return getTilesLegend(datasetId, variable, colorRamp, min, max);
+  return getTilesLegend(datasetId, variable, legendStyle.style, legendStyle.min, legendStyle.max);
 };
 
 export const useTilesLegend = (
   datasetId: string | null | undefined,
   variable: string | null | undefined,
-  colorRamp: string,
-  min: number,
-  max: number
+  legendStyle: LegendStyle | null
 ) =>
   useQuery({
-    queryKey: ['gridded', datasetId, 'legend', variable, colorRamp, min, max],
-    queryFn: () => fetchTilesLegend(datasetId, variable, colorRamp, min, max),
-    enabled: !!datasetId && !!variable,
-    // Keep the current bar while a new range or ramp loads, but never another variable's
+    queryKey: [
+      'gridded',
+      datasetId,
+      'legend',
+      variable,
+      legendStyle?.style,
+      legendStyle?.min,
+      legendStyle?.max,
+    ],
+    queryFn: () => fetchTilesLegend(datasetId, variable, legendStyle),
+    enabled: !!datasetId && !!variable && !!legendStyle,
+    // Keep the current bar while a new style loads, but never another variable's
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === datasetId && previousQuery?.queryKey[3] === variable
         ? previous

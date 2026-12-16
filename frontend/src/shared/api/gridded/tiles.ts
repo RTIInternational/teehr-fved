@@ -9,13 +9,20 @@ export type VectorTilesResponse = {
   items: VectorTile[];
 };
 
-// Continuous color legend from the tiles legend endpoint (f=application/json)
-export type TilesLegendResponse = {
+// Color legend from the tiles legend endpoint (f=application/json): continuous for xpublish-tiles'
+// own styles, classed for classed/* styles (xpublish-api's classed_renderer)
+type LegendBase = {
   colorscalerange: [number, number];
   stops: { value: number; color: string }[];
   units?: string | null;
   abovemaxcolor?: string | null;
 };
+
+export type LegendClass = { min: number; max: number; color: string };
+
+export type TilesLegendResponse =
+  | (LegendBase & { type?: 'continuous' })
+  | (LegendBase & { type: 'classed'; classes: LegendClass[] });
 
 export const discoverPolygonLayers = () => griddedApiCall<VectorTilesResponse>('/api/vector-tiles');
 
@@ -28,13 +35,13 @@ export const buildPmtilesUrl = (layerId: string) =>
 export const getTilesLegend = (
   datasetId: string,
   variable: string,
-  colorRamp = 'raster/plasma',
+  style = 'raster/plasma',
   min = 0,
   max = 100
 ) => {
   const params = new URLSearchParams({
     variables: variable,
-    style: colorRamp,
+    style,
     colorscalerange: `${min},${max}`,
     belowmincolor: 'transparent',
     f: 'application/json',
@@ -65,13 +72,13 @@ export const buildGriddedTileUrl = (
   datasetId: string,
   variable: string,
   timestep: string,
-  colorRamp = 'raster/plasma',
+  style = 'raster/plasma',
   min = 0,
   max = 100
 ) => {
   const params = new URLSearchParams({
     variables: variable,
-    style: colorRamp,
+    style,
     colorscalerange: `${min},${max}`,
     belowmincolor: 'transparent',
     width: '256',

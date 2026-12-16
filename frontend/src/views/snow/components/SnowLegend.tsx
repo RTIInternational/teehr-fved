@@ -7,22 +7,18 @@ import { useVariableAttrs } from '@/shared/queries/gridded/variableAttrs';
 import { useDashboard } from '../DashboardContext';
 import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
 import { useDatasetVariable } from '../hooks/useDatasetVariable';
+import { useGriddedStyle } from '../hooks/useGriddedStyle';
 import { useOverlayLegends } from '../hooks/useOverlayLegends';
 import { datasetLabel } from '../utils/datasetNames';
+import { displayMapping } from '../utils/displayUnits';
 import GriddedColorBar from './GriddedColorBar';
 
 /** Color bar for the gridded layer plus the legends of active overlays. */
 export const SnowLegend = () => {
   const { state } = useDashboard();
-  const { dataset, variable, colorRamp, colorRampMin, colorRampMax } = state.mapFilters;
+  const { dataset, variable } = state.mapFilters;
 
-  const tilesLegend = useTilesLegend(
-    dataset,
-    useDatasetVariable(),
-    colorRamp,
-    colorRampMin,
-    colorRampMax
-  );
+  const tilesLegend = useTilesLegend(dataset, useDatasetVariable(), useGriddedStyle());
   const overlayLegends = useOverlayLegends(state.activeOverlays);
   const variableAttrs = useVariableAttrs(dataset);
   const timestep = useCurrentTimestep();
@@ -50,7 +46,11 @@ export const SnowLegend = () => {
           {colorLegend && (
             <GriddedColorBar
               legend={colorLegend}
-              mapping={variable ? teehrMapping(variable, variableAttrs.data?.[variable]) : null}
+              mapping={
+                variable
+                  ? displayMapping(teehrMapping(variable, variableAttrs.data?.[variable]))
+                  : null
+              }
             />
           )}
           {overlayLegends.map(({ id, label, entries }) => (

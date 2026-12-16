@@ -3,19 +3,18 @@ import {
   ActionIcon,
   Alert,
   Button,
+  Checkbox,
   Group,
   Input,
   Loader,
-  NumberInput,
   Radio,
   Select,
-  SimpleGrid,
   Stack,
   Text,
 } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef } from 'react';
 
 import { teehrMapping } from '@/shared/api/gridded/variableAttrs';
 import { useDatasets } from '@/shared/queries/gridded/datasets';
@@ -26,100 +25,26 @@ import { parseFullDate, parseUtcTime, shortestStep } from '@/shared/utils/dates'
 
 import { useDashboard, ActionTypes } from '../DashboardContext';
 import { useMapTimestep } from '../hooks/useCurrentTimestep';
+import { useHighContrast } from '../hooks/useHighContrast';
 import { datasetLabel } from '../utils/datasetNames';
 import { OVERLAY_LAYERS } from '../utils/overlayLayers';
 import { describeDayGap } from '../utils/timesteps';
 
 import styles from './GriddedControls.module.css';
 
-const COLOR_RAMPS = [
-  { label: 'Plasma', value: 'raster/plasma' },
-  { label: 'Turbo', value: 'raster/turbo' },
-  { label: 'Viridis', value: 'raster/viridis' },
-  { label: 'Inferno', value: 'raster/inferno' },
-  { label: 'Blues', value: 'raster/Blues' },
-  { label: 'RdBu', value: 'raster/RdBu' },
-];
-
 // Radio value for "no layer"; real ids come from the tiles API and OVERLAY_LAYERS.
 const NO_LAYER = '__none__';
-
-type ColorRangeInputsProps = {
-  min: number;
-  max: number;
-  units?: string;
-  onCommit: (range: { colorRampMin: number; colorRampMax: number }) => void;
-};
-
-/**
- * Min/max inputs that keep a local draft while typing, so a field can be cleared
- * or pass through an invalid range, and apply it on blur or Enter once valid.
- */
-const ColorRangeInputs = ({ min, max, units, onCommit }: ColorRangeInputsProps) => {
-  const [draft, setDraft] = useState<{ min: number | string; max: number | string }>({ min, max });
-
-  // Reset the draft when the range changes elsewhere (e.g. a new variable's defaults)
-  const [synced, setSynced] = useState({ min, max });
-  if (synced.min !== min || synced.max !== max) {
-    setSynced({ min, max });
-    setDraft({ min, max });
-  }
-
-  const draftMin = typeof draft.min === 'number' ? draft.min : NaN;
-  const draftMax = typeof draft.max === 'number' ? draft.max : NaN;
-  const minError = Number.isFinite(draftMin) ? null : 'Enter a number';
-  const maxError = !Number.isFinite(draftMax)
-    ? 'Enter a number'
-    : Number.isFinite(draftMin) && draftMin >= draftMax
-      ? 'Max must be greater than Min'
-      : null;
-
-  const commit = () => {
-    if (minError || maxError || (draftMin === min && draftMax === max)) return;
-    onCommit({ colorRampMin: draftMin, colorRampMax: draftMax });
-  };
-  const commitOnEnter = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') commit();
-  };
-  const suffix = units ? ` (${units})` : '';
-
-  return (
-    <SimpleGrid cols={2} spacing="sm">
-      <NumberInput
-        label={`Min${suffix}`}
-        value={draft.min}
-        onChange={(value) => setDraft((d) => ({ ...d, min: value }))}
-        onBlur={commit}
-        onKeyDown={commitOnEnter}
-        error={minError}
-      />
-      <NumberInput
-        label={`Max${suffix}`}
-        value={draft.max}
-        onChange={(value) => setDraft((d) => ({ ...d, max: value }))}
-        onBlur={commit}
-        onKeyDown={commitOnEnter}
-        error={maxError}
-      />
-    </SimpleGrid>
-  );
-};
 
 const GriddedControls = () => {
   const timestepInputId = useId();
   const { state, dispatch } = useDashboard();
   const { mapFilters, activeOverlays, activePolygonLayer } = state;
-  const { dataset, variable, selectedTime, colorRamp, colorRampMin, colorRampMax } = mapFilters;
+  const { dataset, variable, selectedTime } = mapFilters;
+  const [highContrast, setHighContrast] = useHighContrast();
 
   const datasets = useDatasets();
   const variables = useVariables(dataset);
   const variableAttrs = useVariableAttrs(dataset);
-
-  // Shown the teehr way; the color range is stored in the variable's own units, as the tiles need
-  const mapping = variable ? teehrMapping(variable, variableAttrs.data?.[variable]) : null;
-  const units = mapping?.units ?? undefined;
-  const shown = (value: number) => (mapping ? mapping.toDisplay(value) : value);
-  const stored = (value: number) => (mapping ? mapping.fromDisplay(value) : value);
 
   const { timesteps, index: timestepIndex, timestep } = useMapTimestep();
   const currentTimestep = timestep ?? '';
@@ -287,6 +212,12 @@ const GriddedControls = () => {
         )}
       </Input.Wrapper>
 
+      <Checkbox
+        label="High-contrast colors"
+        checked={highContrast}
+        onChange={(event) => setHighContrast(event.currentTarget.checked)}
+      />
+
       <Accordion
         multiple
         chevronPosition="left"
@@ -354,32 +285,6 @@ const GriddedControls = () => {
                 ))}
               </Stack>
             </Radio.Group>
-          </Accordion.Panel>
-        </Accordion.Item>
-
-        <Accordion.Item value="display-controls">
-          <Accordion.Control>Display Controls</Accordion.Control>
-          <Accordion.Panel>
-            <Stack gap="sm">
-              <Select
-                label="Color Scale"
-                data={COLOR_RAMPS}
-                value={colorRamp}
-                onChange={(value) => value && updateMapFilters({ colorRamp: value })}
-                allowDeselect={false}
-              />
-              <ColorRangeInputs
-                min={shown(colorRampMin)}
-                max={shown(colorRampMax)}
-                units={units}
-                onCommit={(range) =>
-                  updateMapFilters({
-                    colorRampMin: stored(range.colorRampMin),
-                    colorRampMax: stored(range.colorRampMax),
-                  })
-                }
-              />
-            </Stack>
           </Accordion.Panel>
         </Accordion.Item>
       </Accordion>
