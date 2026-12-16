@@ -24,6 +24,8 @@ export const GriddedRasterLayer = () => {
   const style = griddedStyle?.style;
   const min = griddedStyle?.min;
   const max = griddedStyle?.max;
+  // High contrast skips the basemap blending, which tints the classes toward its colors
+  const opacity = griddedStyle?.highContrast ? 1 : 0.8;
 
   useEffect(() => {
     if (!map || !dataset || !variable || !timestep || !style || min == null || max == null) return;
@@ -41,7 +43,7 @@ export const GriddedRasterLayer = () => {
           id: RASTER_LAYER_ID,
           type: 'raster',
           source: RASTER_SOURCE_ID,
-          paint: { 'raster-opacity': 0.8 },
+          paint: { 'raster-opacity': opacity },
         },
         snowBeforeId(map, RASTER_LAYER_ID)
       );
@@ -51,7 +53,7 @@ export const GriddedRasterLayer = () => {
       cancelled = true;
       removeMapResources(map, [RASTER_LAYER_ID], [RASTER_SOURCE_ID]);
     };
-  }, [map, dataset, variable, timestep, style, min, max]);
+  }, [map, dataset, variable, timestep, style, min, max, opacity]);
 
   return null;
 };
