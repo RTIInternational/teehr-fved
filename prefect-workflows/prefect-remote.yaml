@@ -285,6 +285,24 @@ deployments:
       cron: "0 17 * * *"
       active: false
 
+  # NWRFC Ingest
+  - name: ingest-nwrfc-water-supply
+    version:
+    tags: []
+    concurrency_limit:
+      limit: 1
+      collision_strategy: "CANCEL_NEW"
+    description: Ingest NWRFC water supply forecasts (ESP10, HEFS, ESP0) and adjusted runoff observations; upserts the previous and current water years
+    entrypoint: workflows/ingests/nwrfc_water_supply.py:ingest_nwrfc_water_supply
+    parameters: {
+      "temp_dir_path": *temp_dir_path
+    }
+    work_pool: *work_pool_small
+    # Daily runoff files are usually posted by 10:00 Pacific; a late one is read the next day
+    schedule:
+      cron: "0 18 * * *"
+      active: false
+
   # Gridded Data Ingests
   - name: ingest-ua-4km-grids
     version:
@@ -469,11 +487,11 @@ deployments:
     # Forecast sources to score; each needs a configuration_pairs row
     parameters: {
       "temp_dir_path": *temp_dir_path,
-      "secondary_configurations": ["cnrfc_forecast", "cdec_forecast", "nrcs_adjusted_forecast", "cbrfc_unregulated_official_forecast", "cbrfc_unregulated_esp_forecast"],
+      "secondary_configurations": ["cnrfc_forecast", "cdec_forecast", "nrcs_adjusted_forecast", "cbrfc_unregulated_official_forecast", "cbrfc_unregulated_esp_forecast", "nwrfc_adjusted_esp10_forecast", "nwrfc_adjusted_hefs_forecast", "nwrfc_adjusted_esp0_forecast"],
       "start_spark_cluster": false
     }
     work_pool: *work_pool_medium
-    # After the Wednesday CDEC and daily CNRFC ingests
+    # After the Wednesday CDEC and daily CNRFC and NWRFC ingests
     schedule:
       cron: "0 19 * * 3"
       active: false

@@ -10,7 +10,6 @@ from teehr.utils.utils import remove_dir_if_exists
 
 from utils.cnrfc_utils import (
     CNRFC_TIME_ZONE,
-    KAF_TO_CUBIC_METERS,
     LOCATION_ID_PREFIX,
     OBSERVED_TO_DATE,
     SEASONAL_PRODUCT_ID,
@@ -19,7 +18,7 @@ from utils.cnrfc_utils import (
     parse_tabular_page,
 )
 from utils import water_supply_utils
-from utils.water_supply_utils import PRIMARY_COLUMNS, SECONDARY_COLUMNS
+from utils.water_supply_utils import KAF_TO_CUBIC_METERS, PRIMARY_COLUMNS, UNIT_NAME
 from workflows.utils.common_utils import (
     get_primary_location_ids,
     get_secondary_location_ids,
@@ -33,41 +32,10 @@ logging.getLogger("teehr").setLevel(logging.INFO)
 FORECAST_CONFIGURATION_NAME = "cnrfc_forecast"
 OBSERVED_CONFIGURATION_NAME = "cnrfc_observed"
 WY_VOLUME = "volume_1009_sum"
-UNIT_NAME = "m^3"
 
 
 def _to_utc(times: pd.Series) -> pd.Series:
     return local_time_to_utc(times, CNRFC_TIME_ZONE)
-
-
-def format_forecasts(
-    df: pd.DataFrame,
-    variable_name: str,
-    water_year: int,
-    location_id: str,
-) -> pd.DataFrame:
-    """Format a trend table's forecasts as secondary timeseries.
-
-    ``reference_time`` is the issue date and ``value_time`` is the start of the
-    window, both local midnight converted to UTC. Issues after the window ends
-    are dropped.
-    """
-    months = water_supply_utils.window_months(variable_name, water_year)
-    members = [column for column in df.columns if column not in ("date", OBSERVED_TO_DATE)]
-    df = (
-        df[df["date"] < months[-1] + pd.offsets.MonthBegin(1)]
-        .melt(id_vars="date", value_vars=members, var_name="member")
-        .dropna(subset=["value"])
-        .rename(columns={"date": "reference_time"})
-    )
-    df["reference_time"] = _to_utc(df["reference_time"])
-    df["value_time"] = _to_utc(pd.Series(months[0], index=df.index))
-    df["value"] = df["value"] * KAF_TO_CUBIC_METERS
-    df["variable_name"] = variable_name
-    df["configuration_name"] = FORECAST_CONFIGURATION_NAME
-    df["unit_name"] = UNIT_NAME
-    df["location_id"] = location_id
-    return df[SECONDARY_COLUMNS]
 
 
 def format_observations(
@@ -183,7 +151,14 @@ def ingest_cnrfc_water_supply(
                     )
                     continue
                 if station_id in forecast_station_ids:
-                    forecasts.append(format_forecasts(df, variable_name, water_year, location_id))
+                    forecasts.append(water_supply_utils.format_window_forecasts(
+                        df.drop(columns=OBSERVED_TO_DATE),
+                        variable_name,
+                        water_year,
+                        location_id,
+                        FORECAST_CONFIGURATION_NAME,
+                        CNRFC_TIME_ZONE,
+                    ))
                 if station_id in observed_station_ids:
                     observations.append(format_observations(df, variable_name, water_year, location_id))
         timeseries = {
