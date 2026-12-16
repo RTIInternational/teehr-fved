@@ -6,7 +6,9 @@
   --bar-gap: 6px;
 
   width: calc(var(--bar-width) + var(--bar-gap) + var(--label-width));
-  padding-block: 6px;
+  /* The end labels are centered on the bar's ends, so half of one hangs past them; the extra 2px
+     keeps fractional-pixel rounding (display scaling, zoom) from overflowing the legend. */
+  padding-block: calc(var(--mantine-font-size-xs) / 2 + 2px);
   font-size: var(--mantine-font-size-xs);
 }
 
