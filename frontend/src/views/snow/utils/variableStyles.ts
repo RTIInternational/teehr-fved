@@ -4,9 +4,10 @@
 // variable's stored units (its teehr:* attributes) when applied to the tiles.
 // Units listed here are used only if the API does not provide them from the
 // dataset's variable attributes.
-// min is set to a small positive epsilon for accumulation/rate variables so
-// that exactly-zero pixels are rendered transparent by the TilesPlugin
-// belowmincolor=transparent parameter.
+// The snow variables use xpublish-api's classed styles (NOHRSC's classes and colors), whose
+// min/max must be the classes' first and last break: the server places the breaks between them.
+// Values below min render transparent (the tiles' belowmincolor=transparent), as NOHRSC shows
+// no snow.
 
 type VariableStyle = {
   colorRamp: string;
@@ -24,15 +25,15 @@ export const DEFAULT_VARIABLE_STYLE: VariableStyle = {
 
 export const VARIABLE_STYLES: Record<string, VariableStyle> = {
   swe_daily_inst: {
-    colorRamp: 'raster/turbo',
-    min: 0.001,
-    max: 500,
+    colorRamp: 'classed/nohrsc_swe',
+    min: 1,
+    max: 2000,
     units: 'mm',
   },
   depth_daily_inst: {
-    colorRamp: 'raster/turbo',
-    min: 0.001,
-    max: 2000,
+    colorRamp: 'classed/nohrsc_depth',
+    min: 10,
+    max: 20000,
     units: 'mm',
   },
 };
