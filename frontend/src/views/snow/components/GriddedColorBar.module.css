@@ -36,3 +36,8 @@
   white-space: nowrap;
   line-height: 1;
 }
+
+/* Room for a label at every class break. */
+.classed {
+  --bar-height: 220px;
+}

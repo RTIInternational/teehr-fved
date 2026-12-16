@@ -9,13 +9,20 @@ export type VectorTilesResponse = {
   items: VectorTile[];
 };
 
-// Continuous color legend from the tiles legend endpoint (f=application/json)
-export type TilesLegendResponse = {
+// Color legend from the tiles legend endpoint (f=application/json): continuous for xpublish-tiles'
+// own styles, classed for classed/* styles (xpublish-api's classed_renderer)
+type LegendBase = {
   colorscalerange: [number, number];
   stops: { value: number; color: string }[];
   units?: string | null;
   abovemaxcolor?: string | null;
 };
+
+export type LegendClass = { min: number; max: number; color: string };
+
+export type TilesLegendResponse =
+  | (LegendBase & { type?: 'continuous' })
+  | (LegendBase & { type: 'classed'; classes: LegendClass[] });
 
 export const discoverPolygonLayers = () => griddedApiCall<VectorTilesResponse>('/api/vector-tiles');
 
