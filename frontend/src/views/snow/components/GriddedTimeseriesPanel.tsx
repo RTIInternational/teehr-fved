@@ -26,6 +26,7 @@ import { PLOT_THEMES, plotConfig, plotLayout } from '@/shared/utils/plotLayout';
 import { ActionTypes, timeseriesDatasets, useDashboard } from '../DashboardContext';
 import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
 import { datasetLabel } from '../utils/datasetNames';
+import { displayMapping, displayUnits } from '../utils/displayUnits';
 import GriddedTimeseriesControls from './GriddedTimeseriesControls';
 import { GriddedTimeseriesRange } from './GriddedTimeseriesRange';
 
@@ -115,26 +116,32 @@ const GriddedTimeseriesPanel = () => {
     anchor: rangeEnd,
   });
 
-  // Point and polygon queries plot through the same series shape
+  // Point and polygon queries plot through the same series shape, in the units the snow view shows
   const { plotted, notes, isLoading }: PlotData = polygonQuery
     ? {
-        plotted: (polygonSeries.data ?? []).map((ts) => ({
-          name: datasetLabel(ts.configuration_name),
-          variable: formatVariableName(ts.variable_name),
-          unit: formatUnitName(ts.unit_name),
-          times: ts.timeseries.map((p) => p.value_time),
-          values: ts.timeseries.map((p) => p.value),
-        })),
+        // Mean areal values are in teehr's units
+        plotted: (polygonSeries.data ?? []).map((ts) => {
+          const shown = displayUnits(ts.unit_name);
+          return {
+            name: datasetLabel(ts.configuration_name),
+            variable: formatVariableName(ts.variable_name),
+            unit: formatUnitName(shown.units),
+            times: ts.timeseries.map((p) => p.value_time),
+            values: ts.timeseries.map((p) => shown.convert(p.value)),
+          };
+        }),
         notes: polygonSeries.error ? [polygonSeries.error.message] : [],
         isLoading: inputsLoading || polygonSeries.isLoading,
       }
     : {
         plotted: series.flatMap((s, i) => {
           if (!s.data?.values.some((v) => v !== null)) return [];
-          // Shown the teehr way: point values come from the repo in its stored units
-          const mapping = teehrMapping(
-            s.variable ?? '',
-            s.variable ? variableAttrs[i]?.data?.[s.variable] : undefined
+          // Point values come from the repo in its stored units
+          const mapping = displayMapping(
+            teehrMapping(
+              s.variable ?? '',
+              s.variable ? variableAttrs[i]?.data?.[s.variable] : undefined
+            )
           );
           return [
             {
