@@ -213,9 +213,7 @@ const GriddedControls = () => {
       </Input.Wrapper>
 
       <Checkbox
-        size="xs"
         label="High-contrast colors"
-        description="Easier to tell classes apart, including with color blindness"
         checked={highContrast}
         onChange={(event) => setHighContrast(event.currentTarget.checked)}
       />
