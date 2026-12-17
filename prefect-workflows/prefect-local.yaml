@@ -165,6 +165,29 @@ deployments:
     }
     work_pool: *work_pool
 
+  # HydroForecast Ingest
+  - name: ingest-hydroforecast-streamflow-forecasts
+    version:
+    tags: []
+    description: Ingest HydroForecast short-term streamflow forecasts; each site picks up after its latest stored forecast
+    entrypoint: workflows/ingests/hydroforecast_streamflow_forecasts.py:ingest_hydroforecast_forecasts
+    parameters: {
+      "temp_dir_path": *temp_dir_path,
+      "start_spark_cluster": false
+    }
+    work_pool: *work_pool
+
+  - name: ingest-hydroforecast-streamflow-obs
+    version:
+    tags: []
+    description: Ingest the streamflow observations HydroForecast uses (raw and cleaned); upserts the last 14 days
+    entrypoint: workflows/ingests/hydroforecast_streamflow_obs.py:ingest_hydroforecast_obs
+    parameters: {
+      "temp_dir_path": *temp_dir_path,
+      "start_spark_cluster": false
+    }
+    work_pool: *work_pool
+
   # Gridded Data Ingests
   - name: ingest-ua-4km-grids
     version:

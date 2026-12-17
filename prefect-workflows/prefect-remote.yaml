@@ -285,6 +285,40 @@ deployments:
       cron: "0 17 * * *"
       active: false
 
+  # HydroForecast Ingest
+  - name: ingest-hydroforecast-streamflow-forecasts
+    version:
+    tags: []
+    concurrency_limit:
+      limit: 1
+      collision_strategy: "CANCEL_NEW"
+    description: Ingest HydroForecast short-term streamflow forecasts; each site picks up after its latest stored forecast
+    entrypoint: workflows/ingests/hydroforecast_streamflow_forecasts.py:ingest_hydroforecast_forecasts
+    parameters: {
+      "temp_dir_path": *temp_dir_path
+    }
+    work_pool: *work_pool_medium
+    schedule:
+      # Forecasts initialize at 00/06/12/18Z and are issued 10-18 hours later
+      cron: "45 1,7,13,19 * * *"
+      active: false
+
+  - name: ingest-hydroforecast-streamflow-obs
+    version:
+    tags: []
+    concurrency_limit:
+      limit: 1
+      collision_strategy: "CANCEL_NEW"
+    description: Ingest the streamflow observations HydroForecast uses (raw and cleaned); upserts the last 14 days
+    entrypoint: workflows/ingests/hydroforecast_streamflow_obs.py:ingest_hydroforecast_obs
+    parameters: {
+      "temp_dir_path": *temp_dir_path
+    }
+    work_pool: *work_pool_medium
+    schedule:
+      cron: "0 16 * * *"
+      active: false
+
   # Gridded Data Ingests
   - name: ingest-ua-4km-grids
     version:
