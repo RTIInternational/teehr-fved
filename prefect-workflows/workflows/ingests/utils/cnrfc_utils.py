@@ -6,14 +6,13 @@ import pandas as pd
 import requests
 from prefect import task, get_run_logger
 
-from utils.water_supply_utils import AF_TO_CUBIC_METERS
+from utils.water_supply_utils import member_name
 
 
 CNRFC_TABULAR_URL = "https://www.cnrfc.noaa.gov/ensembleProductTabular.php"
 LOCATION_ID_PREFIX = "cnrfc"
 HTTP_TIMEOUT_SECONDS = (30, 300)  # (connect, read); the site can be slow
 CNRFC_TIME_ZONE = "America/Los_Angeles"
-KAF_TO_CUBIC_METERS = 1000 * AF_TO_CUBIC_METERS
 
 # Ensemble trend plot products (tabular view)
 SEASONAL_PRODUCT_ID = 7  # Seasonal window, usually Apr-Jul (Apr-Sep at some points)
@@ -49,15 +48,6 @@ def _window_variable_name(label: str) -> str:
     else:
         raise ValueError(f"No forecast window in CNRFC column label: {label}")
     return f"volume_{start_month:02d}{end_month:02d}_sum"
-
-
-def _member(label: str) -> str:
-    """Member from a forecast column label: ``min``, ``max`` or ``p{exceedance}``."""
-    if label.startswith("Min"):
-        return "min"
-    if label.startswith("Max"):
-        return "max"
-    return f"p{re.match(r'(\d+)%', label).group(1)}"
 
 
 def _column_labels(header_lines: List[str], anchors: List[int]) -> List[str]:
@@ -98,7 +88,7 @@ def parse_tabular_page(html: str) -> Tuple[Optional[str], pd.DataFrame]:
         header_lines.insert(0, line)
     labels = _column_labels(header_lines, anchors)
 
-    forecast_columns = {i: _member(label) for i, label in enumerate(labels) if "Exceed" in label}
+    forecast_columns = {i: member_name(label) for i, label in enumerate(labels) if "Exceed" in label}
     observed_columns = [i for i, label in enumerate(labels) if "To Date" in label and "Obs" in label]
     if not forecast_columns or len(observed_columns) != 1:
         raise ValueError(f"Unexpected CNRFC table columns: {labels}")

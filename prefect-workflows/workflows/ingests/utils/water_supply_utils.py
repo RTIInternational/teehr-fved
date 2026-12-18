@@ -14,9 +14,12 @@ import teehr
 from teehr.fetching.utils import write_timeseries_parquet_file
 
 from workflows.utils.common_utils import load_to_warehouse
+from workflows.utils.time_utils import local_time_to_utc
 
 
 AF_TO_CUBIC_METERS = 1233.48184
+KAF_TO_CUBIC_METERS = 1000 * AF_TO_CUBIC_METERS
+UNIT_NAME = "m^3"
 
 WINDOW_VARIABLE_PATTERN = re.compile(r"^volume_(\d{2})(\d{2})_(sum|cumsum)$")
 
@@ -91,6 +94,47 @@ def window_months(variable_name: str, water_year: int) -> pd.DatetimeIndex:
         periods=(end_month - start_month) % 12 + 1,
         freq="MS",
     )
+
+
+def member_name(label: str) -> str:
+    """Member from a forecast column label: ``min``, ``max`` or ``p{exceedance}``."""
+    if label.startswith("Min"):
+        return "min"
+    if label.startswith("Max"):
+        return "max"
+    return f"p{re.match(r'(\d+)%', label).group(1)}"
+
+
+def format_window_forecasts(
+    df: pd.DataFrame,
+    variable_name: str,
+    water_year: int,
+    location_id: str,
+    configuration_name: str,
+    time_zone: str,
+) -> pd.DataFrame:
+    """Format window volume forecasts as secondary timeseries.
+
+    ``df`` has the local issue ``date`` and one column per member, in kaf.
+    ``reference_time`` is the issue date and ``value_time`` is the start of the
+    window, both local midnight converted to UTC. Issues after the window ends
+    are dropped.
+    """
+    months = window_months(variable_name, water_year)
+    df = (
+        df[df["date"] < months[-1] + pd.offsets.MonthBegin(1)]
+        .melt(id_vars="date", var_name="member")
+        .dropna(subset=["value"])
+        .rename(columns={"date": "reference_time"})
+    )
+    df["reference_time"] = local_time_to_utc(df["reference_time"], time_zone)
+    df["value_time"] = local_time_to_utc(pd.Series(months[0], index=df.index), time_zone)
+    df["value"] = df["value"] * KAF_TO_CUBIC_METERS
+    df["variable_name"] = variable_name
+    df["configuration_name"] = configuration_name
+    df["unit_name"] = UNIT_NAME
+    df["location_id"] = location_id
+    return df[SECONDARY_COLUMNS]
 
 
 def seasonal_volumes(
