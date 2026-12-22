@@ -10,6 +10,12 @@ export const waterYearDates = (year: number) => ({
   end_date: `${year}-09-30T23:59:59`,
 });
 
+/** A water year as a plot axis range, from its first midnight to the next year's. */
+export const waterYearExtent = (year: number): [string, string] => [
+  `${year - 1}-10-01T00:00:00`,
+  `${year}-10-01T00:00:00`,
+];
+
 /** The water year the picked dates cover exactly, else null. */
 export const waterYearOfDates = (start: string | null, end: string | null) => {
   if (!start || !end) return null;
