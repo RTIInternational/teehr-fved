@@ -23,9 +23,9 @@ import { useVariableAttrs } from '@/shared/queries/gridded/variableAttrs';
 import { useVariables } from '@/shared/queries/gridded/variables';
 import { parseFullDate, parseUtcTime, shortestStep } from '@/shared/utils/dates';
 
-import { useDashboard, ActionTypes } from '../DashboardContext';
 import { useMapTimestep } from '../hooks/useCurrentTimestep';
 import { useHighContrast } from '../hooks/useHighContrast';
+import { useSnowStore } from '../store';
 import { datasetLabel } from '../utils/datasetNames';
 import { OVERLAY_LAYERS } from '../utils/overlayLayers';
 import { describeDayGap } from '../utils/timesteps';
@@ -37,8 +37,12 @@ const NO_LAYER = '__none__';
 
 const GriddedControls = () => {
   const timestepInputId = useId();
-  const { state, dispatch } = useDashboard();
-  const { mapFilters, activeOverlays, activePolygonLayer } = state;
+  const mapFilters = useSnowStore((state) => state.mapFilters);
+  const activeOverlays = useSnowStore((state) => state.activeOverlays);
+  const activePolygonLayer = useSnowStore((state) => state.activePolygonLayer);
+  const updateMapFilters = useSnowStore((state) => state.updateMapFilters);
+  const toggleOverlay = useSnowStore((state) => state.toggleOverlay);
+  const setActivePolygonLayer = useSnowStore((state) => state.setActivePolygonLayer);
   const { dataset, variable, selectedTime } = mapFilters;
   const [highContrast, setHighContrast] = useHighContrast();
 
@@ -67,11 +71,8 @@ const GriddedControls = () => {
     }
     const wanted = selectedTeehrNameRef.current ?? variable;
     const match = variables.data.find((v) => teehrName(v) === wanted);
-    dispatch({
-      type: ActionTypes.UPDATE_MAP_FILTERS,
-      payload: { variable: match ?? variables.data[0] },
-    });
-  }, [dataset, variable, variables.data, variableAttrs.data, dispatch]);
+    updateMapFilters({ variable: match ?? variables.data[0] });
+  }, [dataset, variable, variables.data, variableAttrs.data, updateMapFilters]);
 
   // Daily or coarser data picks a date only; sub-daily data picks a time on that date too
   const isDaily = shortestStep(timesteps.data.map(parseUtcTime)) >= 24 * 60 * 60 * 1000;
@@ -98,9 +99,6 @@ const GriddedControls = () => {
     value: String(i),
     label: timesteps.data[i].slice(11, 16),
   }));
-
-  const updateMapFilters = (payload: Partial<typeof mapFilters>) =>
-    dispatch({ type: ActionTypes.UPDATE_MAP_FILTERS, payload });
 
   // The chosen time carries over to other datasets and variables, each showing its closest
   const selectTime = (time: string | undefined) => {
@@ -248,12 +246,7 @@ const GriddedControls = () => {
               <Radio.Group
                 aria-label="Polygon layer"
                 value={activePolygonLayer ?? NO_LAYER}
-                onChange={(value) =>
-                  dispatch({
-                    type: ActionTypes.SET_ACTIVE_POLYGON_LAYER,
-                    payload: value === NO_LAYER ? null : value,
-                  })
-                }
+                onChange={(value) => setActivePolygonLayer(value === NO_LAYER ? null : value)}
               >
                 <Stack gap="xs">
                   <Radio size="xs" value={NO_LAYER} label="None" />
@@ -269,13 +262,13 @@ const GriddedControls = () => {
         <Accordion.Item value="overlay-layers">
           <Accordion.Control>Overlay Layers</Accordion.Control>
           <Accordion.Panel>
-            {/* One overlay at a time: TOGGLE_OVERLAY replaces the active overlay */}
+            {/* One overlay at a time: toggleOverlay replaces the active overlay */}
             <Radio.Group
               aria-label="Overlay layer"
               value={activeOverlays[0] ?? NO_LAYER}
               onChange={(value) => {
                 const toggled = value === NO_LAYER ? activeOverlays[0] : value;
-                if (toggled) dispatch({ type: ActionTypes.TOGGLE_OVERLAY, payload: toggled });
+                if (toggled) toggleOverlay(toggled);
               }}
             >
               <Stack gap="xs">

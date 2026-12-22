@@ -8,8 +8,8 @@ import { useEdrPointValue, type EdrPointArgs } from '@/shared/queries/gridded/ed
 import { useVariableAttrs } from '@/shared/queries/gridded/variableAttrs';
 import type { PointQuery } from '@/shared/types/gridded/maps';
 
-import { ActionTypes, useDashboard } from '../DashboardContext';
 import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
+import { useSnowStore } from '../store';
 import { displayMapping } from '../utils/displayUnits';
 import { POLYGON_FILL_LAYER_ID } from '../utils/layerOrder';
 
@@ -74,14 +74,16 @@ const PointValueContent = ({ point }: { point: EdrPointArgs }) => {
  */
 export const PointValueQuery = () => {
   const map = useMap();
-  const { state, dispatch } = useDashboard();
-  const { dataset, variable } = state.mapFilters;
+  const dataset = useSnowStore((state) => state.mapFilters.dataset);
+  const variable = useSnowStore((state) => state.mapFilters.variable);
+  const clickedPoint = useSnowStore((state) => state.clickedPoint);
+  const setClickedPoint = useSnowStore((state) => state.setClickedPoint);
   const timestep = useCurrentTimestep();
   // The popup keeps showing the dataset, variable and timestep it was opened for.
   const [point, setPoint] = useState<PointPopup | null>(null);
   // Same object as dispatched, so clearing the query anywhere (the dock's close
   // button, loading a polygon's time series) also closes the popup.
-  const isOpen = point !== null && point.query === state.clickedPoint;
+  const isOpen = point !== null && point.query === clickedPoint;
 
   const onMapClick = useEffectEvent((event: MapMouseEvent) => {
     if (!map) return;
@@ -96,7 +98,7 @@ export const PointValueQuery = () => {
 
     const { lng, lat } = event.lngLat;
     const query: PointQuery = { lon: lng, lat, time: timestep };
-    dispatch({ type: ActionTypes.SET_CLICKED_POINT, payload: query });
+    setClickedPoint(query);
     setPoint({ dataset, variable, timestep, lon: lng, lat, lngLat: [lng, lat], query });
   });
 

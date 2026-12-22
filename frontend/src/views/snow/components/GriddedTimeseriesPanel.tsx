@@ -17,14 +17,13 @@ import {
   useVariableAttrs,
   variableAttrsQueryOptions,
 } from '@/shared/queries/gridded/variableAttrs';
-import type { GriddedTimeseriesFilters } from '@/shared/types/gridded/timeseries';
 import { parseUtcTime, shortestStep } from '@/shared/utils/dates';
 import { formatUnitName, formatVariableName } from '@/shared/utils/formatters';
 import { seriesColor } from '@/shared/utils/plotColors';
 import { PLOT_THEMES, plotConfig, plotLayout } from '@/shared/utils/plotLayout';
 
-import { ActionTypes, timeseriesDatasets, useDashboard } from '../DashboardContext';
 import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
+import { timeseriesDatasets, useSnowStore } from '../store';
 import { datasetLabel } from '../utils/datasetNames';
 import { displayMapping, displayUnits } from '../utils/displayUnits';
 import { waterYearExtent, waterYearOfDates } from '../utils/waterYears';
@@ -61,8 +60,11 @@ const withGaps = ({ times, values }: PlotSeries) => {
 };
 
 const GriddedTimeseriesPanel = () => {
-  const { state, dispatch } = useDashboard();
-  const { mapFilters, clickedPoint, polygonQuery, timeseriesFilters } = state;
+  const mapFilters = useSnowStore((state) => state.mapFilters);
+  const clickedPoint = useSnowStore((state) => state.clickedPoint);
+  const polygonQuery = useSnowStore((state) => state.polygonQuery);
+  const timeseriesFilters = useSnowStore((state) => state.timeseriesFilters);
+  const updateTimeseriesFilters = useSnowStore((state) => state.updateTimeseriesFilters);
   const plotRef = useRef<HTMLDivElement>(null);
   const sidebar = useFilterSidebar();
 
@@ -78,9 +80,6 @@ const GriddedTimeseriesPanel = () => {
   // through dates re-queries once, not on every step.
   const mapTimestep = useCurrentTimestep();
   const [rangeEnd] = useDebouncedValue(mapTimestep ?? undefined, 500);
-
-  const updateTimeseriesFilters = (patch: Partial<GriddedTimeseriesFilters>) =>
-    dispatch({ type: ActionTypes.UPDATE_TIMESERIES_FILTERS, payload: patch });
 
   const allDatasets = useDatasets();
   const datasets = timeseriesDatasets(timeseriesFilters, allDatasets.data);

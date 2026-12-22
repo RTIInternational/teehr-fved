@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 
-import { useDashboard } from '../DashboardContext';
+import { useSnowStore } from '../store';
 
 export type SnowDockSection = 'attributes' | 'timeseries';
 
@@ -10,8 +11,14 @@ export type SnowDockSection = 'attributes' | 'timeseries';
  * Attributes are only offered while a polygon layer is active.
  */
 export const useSnowDockSection = () => {
-  const { state } = useDashboard();
-  const { polygonFeatures, clickedPoint, polygonQuery, activePolygonLayer } = state;
+  const { polygonFeatures, clickedPoint, polygonQuery, activePolygonLayer } = useSnowStore(
+    useShallow((state) => ({
+      polygonFeatures: state.polygonFeatures,
+      clickedPoint: state.clickedPoint,
+      polygonQuery: state.polygonQuery,
+      activePolygonLayer: state.activePolygonLayer,
+    }))
+  );
   const request = clickedPoint ?? polygonQuery;
 
   const [section, setSection] = useState<SnowDockSection>('timeseries');

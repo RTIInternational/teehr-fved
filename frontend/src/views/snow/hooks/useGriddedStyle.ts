@@ -1,7 +1,7 @@
 import { teehrMapping } from '@/shared/api/gridded/variableAttrs';
 import { useVariableAttrs } from '@/shared/queries/gridded/variableAttrs';
 
-import { useDashboard } from '../DashboardContext';
+import { useSnowStore } from '../store';
 import { getVariableStyle } from '../utils/variableStyles';
 import { useDatasetVariable } from './useDatasetVariable';
 import { useHighContrast } from './useHighContrast';
@@ -20,7 +20,7 @@ export type GriddedStyle = {
  * name and stored units.
  */
 export const useGriddedStyle = (): GriddedStyle | null => {
-  const { dataset } = useDashboard().state.mapFilters;
+  const dataset = useSnowStore((state) => state.mapFilters.dataset);
   const variable = useDatasetVariable();
   const variableAttrs = useVariableAttrs(dataset);
   const [highContrast] = useHighContrast();

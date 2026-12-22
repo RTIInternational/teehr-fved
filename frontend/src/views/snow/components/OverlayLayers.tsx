@@ -3,15 +3,14 @@ import { useEffect } from 'react';
 
 import { useMap } from '@/core/map';
 
-import { useDashboard } from '../DashboardContext';
+import { useSnowStore } from '../store';
 import { removeMapResources, snowBeforeId } from '../utils/layerOrder';
 import { OVERLAY_LAYERS } from '../utils/overlayLayers';
 
 /** External reference overlays (e.g. NWS outlooks), drawn beneath the gridded data. */
 export const OverlayLayers = () => {
   const map = useMap();
-  const { state } = useDashboard();
-  const { activeOverlays } = state;
+  const activeOverlays = useSnowStore((state) => state.activeOverlays);
 
   useEffect(() => {
     if (!map) return;

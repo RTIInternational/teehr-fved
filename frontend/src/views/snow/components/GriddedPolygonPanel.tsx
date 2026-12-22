@@ -3,8 +3,8 @@ import { IconPolygon } from '@tabler/icons-react';
 
 import type { PolygonFeatureProps, PolygonFeatures } from '@/shared/types/gridded/tiles';
 
-import { useDashboard, ActionTypes } from '../DashboardContext';
 import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
+import { useSnowStore } from '../store';
 
 import styles from './GriddedPolygonPanel.module.css';
 
@@ -19,22 +19,23 @@ const orderedKeys = (features: PolygonFeatures) => {
 };
 
 const GriddedPolygonPanel = () => {
-  const { state, dispatch } = useDashboard();
-  const { polygonFeatures, polygonClickLngLat, selectedLocation, activePolygonLayer } = state;
+  const polygonFeatures = useSnowStore((state) => state.polygonFeatures);
+  const polygonClickLngLat = useSnowStore((state) => state.polygonClickLngLat);
+  const selectedLocation = useSnowStore((state) => state.selectedLocation);
+  const activePolygonLayer = useSnowStore((state) => state.activePolygonLayer);
+  const selectLocation = useSnowStore((state) => state.selectLocation);
+  const loadPolygonTimeseries = useSnowStore((state) => state.loadPolygonTimeseries);
 
   const selectedId = selectedLocation?.primary_location_id ?? null;
   const currentTimestep = useCurrentTimestep();
 
   const selectFeature = (props: PolygonFeatureProps) => {
-    dispatch({
-      type: ActionTypes.SELECT_LOCATION,
-      payload: {
-        // Named to match the forecast state's selected location, so shared
-        // query helpers work against this object unchanged.
-        primary_location_id: props.id,
-        name: props.name,
-        coordinates: polygonClickLngLat ? [polygonClickLngLat.lon, polygonClickLngLat.lat] : null,
-      },
+    selectLocation({
+      // Named to match the forecast state's selected location, so shared
+      // query helpers work against this object unchanged.
+      primary_location_id: props.id,
+      name: props.name,
+      coordinates: polygonClickLngLat ? [polygonClickLngLat.lon, polygonClickLngLat.lat] : null,
     });
   };
 
@@ -118,13 +119,10 @@ const GriddedPolygonPanel = () => {
           size="sm"
           disabled={!selectedLocation || !currentTimestep}
           onClick={() =>
-            dispatch({
-              type: ActionTypes.LOAD_POLYGON_TIMESERIES,
-              payload: {
-                location_id: selectedLocation!.primary_location_id,
-                name: selectedLocation!.name,
-                time: currentTimestep!,
-              },
+            loadPolygonTimeseries({
+              location_id: selectedLocation!.primary_location_id,
+              name: selectedLocation!.name,
+              time: currentTimestep!,
             })
           }
         >

@@ -6,7 +6,7 @@ import { useDatasets } from '@/shared/queries/gridded/datasets';
 import { useTimesteps } from '@/shared/queries/gridded/timesteps';
 import { useVariables } from '@/shared/queries/gridded/variables';
 
-import { useDashboard } from '../DashboardContext';
+import { useSnowStore } from '../store';
 import { SNOW_SOURCE_IDS } from '../utils/layerOrder';
 
 const TILE_EVENTS = ['dataloading', 'data', 'sourcedataabort', 'idle'] as const;
@@ -44,7 +44,7 @@ const useSnowTilesLoading = () => {
  * Null when everything on screen has loaded.
  */
 export const useSnowLoading = (): string | null => {
-  const { dataset } = useDashboard().state.mapFilters;
+  const dataset = useSnowStore((state) => state.mapFilters.dataset);
   const datasets = useDatasets();
   const variables = useVariables(dataset);
   const timesteps = useTimesteps(dataset);

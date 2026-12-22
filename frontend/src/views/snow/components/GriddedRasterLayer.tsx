@@ -4,9 +4,9 @@ import { useMap } from '@/core/map';
 import { buildGriddedTileUrl } from '@/shared/api/gridded/tiles';
 import { ensureFreshToken } from '@/shared/auth/keycloak';
 
-import { useDashboard } from '../DashboardContext';
 import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
 import { useGriddedStyle } from '../hooks/useGriddedStyle';
+import { useSnowStore } from '../store';
 import {
   RASTER_LAYER_ID,
   RASTER_SOURCE_ID,
@@ -17,8 +17,8 @@ import {
 /** The selected dataset's raster tiles for the current timestep, in its variable's style. */
 export const GriddedRasterLayer = () => {
   const map = useMap();
-  const { state } = useDashboard();
-  const { dataset, variable } = state.mapFilters;
+  const dataset = useSnowStore((state) => state.mapFilters.dataset);
+  const variable = useSnowStore((state) => state.mapFilters.variable);
   const timestep = useCurrentTimestep();
   const griddedStyle = useGriddedStyle();
   const style = griddedStyle?.style;

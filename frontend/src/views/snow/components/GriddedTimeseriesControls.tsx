@@ -7,7 +7,7 @@ import type { GriddedTimeseriesFilters } from '@/shared/types/gridded/timeseries
 import { parseFullDate } from '@/shared/utils/dates';
 import { DEFAULT_TIMESERIES_SPAN } from '@/shared/utils/timeseriesSpans';
 
-import { DEFAULT_TIMESERIES_FILTERS, timeseriesDatasets } from '../DashboardContext';
+import { DEFAULT_TIMESERIES_FILTERS, timeseriesDatasets } from '../store';
 import { datasetLabel } from '../utils/datasetNames';
 
 import styles from './GriddedTimeseriesControls.module.css';

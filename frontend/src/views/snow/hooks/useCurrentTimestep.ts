@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 
 import { useTimesteps } from '@/shared/queries/gridded/timesteps';
 
-import { useDashboard } from '../DashboardContext';
+import { useSnowStore } from '../store';
 import { resolveTimestepIndex } from '../utils/timesteps';
 
 /**
@@ -10,8 +10,8 @@ import { resolveTimestepIndex } from '../utils/timesteps';
  * index into its timesteps (-1 while there are none) and as the time itself.
  */
 export const useMapTimestep = () => {
-  const { state } = useDashboard();
-  const { dataset, selectedTime } = state.mapFilters;
+  const dataset = useSnowStore((state) => state.mapFilters.dataset);
+  const selectedTime = useSnowStore((state) => state.mapFilters.selectedTime);
   const timesteps = useTimesteps(dataset);
   const index = useMemo(
     () => resolveTimestepIndex(timesteps.data, selectedTime),

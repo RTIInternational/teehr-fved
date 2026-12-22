@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { SNOW_DASHBOARD_DEFAULTS, selectDefault } from '@/config/dashboardDefaults';
 import { useDatasets } from '@/shared/queries/gridded/datasets';
 
-import { ActionTypes, useDashboard } from '../DashboardContext';
+import { useSnowStore } from '../store';
 
 /**
  * Snow view defaults: the preferred SWE dataset when nothing is selected. The map
@@ -11,8 +11,8 @@ import { ActionTypes, useDashboard } from '../DashboardContext';
  * the user's and left alone. (Colors follow the variable: see useGriddedStyle.)
  */
 export const useSnowDefaults = () => {
-  const { state, dispatch } = useDashboard();
-  const { dataset } = state.mapFilters;
+  const dataset = useSnowStore((state) => state.mapFilters.dataset);
+  const updateMapFilters = useSnowStore((state) => state.updateMapFilters);
 
   const datasets = useDatasets();
 
@@ -23,13 +23,10 @@ export const useSnowDefaults = () => {
 
     const preferred = selectDefault(SNOW_DASHBOARD_DEFAULTS.preferredDataset, datasets.data);
     if (!preferred) return;
-    dispatch({
-      type: ActionTypes.UPDATE_MAP_FILTERS,
-      payload: {
-        dataset: preferred,
-        // A teehr name: GriddedControls picks the dataset's variable with it (else its first).
-        variable: SNOW_DASHBOARD_DEFAULTS.preferredVariable,
-      },
+    updateMapFilters({
+      dataset: preferred,
+      // A teehr name: GriddedControls picks the dataset's variable with it (else its first).
+      variable: SNOW_DASHBOARD_DEFAULTS.preferredVariable,
     });
-  }, [datasets.data, dispatch]);
+  }, [datasets.data, updateMapFilters]);
 };

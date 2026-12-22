@@ -1,5 +1,6 @@
 import { Alert } from '@mantine/core';
 import { IconAlertTriangle, IconChartLine, IconListDetails } from '@tabler/icons-react';
+import { useState } from 'react';
 
 import { useDatasetBounds } from '@/shared/queries/gridded/tiles';
 import { MapDataDock, type MapDataDockSection } from '@/views/components/MapDataDock';
@@ -10,22 +11,23 @@ import GriddedTimeseriesPanel from './components/GriddedTimeseriesPanel';
 import { SnowLayersPopover } from './components/SnowLayersPopover';
 import { SnowLegend } from './components/SnowLegend';
 import { SnowMapLayers } from './components/SnowMapLayers';
-import { ActionTypes, useDashboard } from './DashboardContext';
-import { DashboardProvider } from './DashboardProvider';
 import { useDatasetVariable } from './hooks/useDatasetVariable';
 import { useSnowDefaults } from './hooks/useSnowDefaults';
 import { useSnowDockHeader } from './hooks/useSnowDockHeader';
 import { useSnowDockSection } from './hooks/useSnowDockSection';
 import { useSnowLoading } from './hooks/useSnowLoading';
+import { SnowStoreProvider, useSnowStore } from './store';
 
 const SnowContent = () => {
-  const { state, dispatch } = useDashboard();
+  const dataset = useSnowStore((state) => state.mapFilters.dataset);
+  // A map error belongs to this visit to the view, so it isn't kept in the store.
+  const [error, setError] = useState<string | null>(null);
   const { section, setSection, hasAttributes } = useSnowDockSection();
   const dockHeader = useSnowDockHeader(section);
 
   useSnowDefaults();
   const loading = useSnowLoading();
-  const datasetBounds = useDatasetBounds(state.mapFilters.dataset, useDatasetVariable());
+  const datasetBounds = useDatasetBounds(dataset, useDatasetVariable());
 
   const sections: MapDataDockSection[] = [
     {
@@ -48,11 +50,11 @@ const SnowContent = () => {
     <MapViewLayout
       loading={loading}
       dataExtent={datasetBounds.data}
-      mapLayers={<SnowMapLayers />}
+      mapLayers={<SnowMapLayers onError={setError} />}
       topLeft={<SnowLegend />}
       topRight={
         <>
-          {state.error && (
+          {error && (
             <Alert
               w="100%"
               color="red"
@@ -60,9 +62,9 @@ const SnowContent = () => {
               icon={<IconAlertTriangle size={18} />}
               withCloseButton
               closeButtonLabel="Dismiss error"
-              onClose={() => dispatch({ type: ActionTypes.CLEAR_ERROR })}
+              onClose={() => setError(null)}
             >
-              {state.error}
+              {error}
             </Alert>
           )}
           <SnowLayersPopover />
@@ -82,7 +84,7 @@ const SnowContent = () => {
 
 /** Gridded snow datasets, reference overlays and polygon attributes on the shared map. */
 export const SnowView = () => (
-  <DashboardProvider>
+  <SnowStoreProvider>
     <SnowContent />
-  </DashboardProvider>
+  </SnowStoreProvider>
 );

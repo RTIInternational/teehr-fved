@@ -1,9 +1,10 @@
 import { IconMapPin, IconPolygon } from '@tabler/icons-react';
 import { useCallback, type ReactNode } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 
 import { formatLatLon } from '@/shared/utils/formatters';
 
-import { ActionTypes, useDashboard } from '../DashboardContext';
+import { useSnowStore } from '../store';
 import { datasetLabel } from '../utils/datasetNames';
 import { useCurrentTimestep } from './useCurrentTimestep';
 import type { SnowDockSection } from './useSnowDockSection';
@@ -34,7 +35,18 @@ const formatTimestep = (time: string) =>
  * Until anything is queried, the dock shows a placeholder instead.
  */
 export const useSnowDockHeader = (section: SnowDockSection): SnowDockHeader => {
-  const { state, dispatch } = useDashboard();
+  const state = useSnowStore(
+    useShallow((s) => ({
+      mapFilters: s.mapFilters,
+      clickedPoint: s.clickedPoint,
+      polygonQuery: s.polygonQuery,
+      polygonFeatures: s.polygonFeatures,
+      polygonClickLngLat: s.polygonClickLngLat,
+      activePolygonLayer: s.activePolygonLayer,
+    }))
+  );
+  const setClickedPoint = useSnowStore((s) => s.setClickedPoint);
+  const clearPolygonFeatures = useSnowStore((s) => s.clearPolygonFeatures);
   // The plot follows the map's date, so the header shows it rather than the date clicked
   const mapTimestep = useCurrentTimestep();
   const {
@@ -48,9 +60,9 @@ export const useSnowDockHeader = (section: SnowDockSection): SnowDockHeader => {
 
   // Clearing the point also clears a loaded polygon query.
   const onClose = useCallback(() => {
-    dispatch({ type: ActionTypes.SET_CLICKED_POINT, payload: null });
-    dispatch({ type: ActionTypes.CLEAR_POLYGON_FEATURES });
-  }, [dispatch]);
+    setClickedPoint(null);
+    clearPolygonFeatures();
+  }, [setClickedPoint, clearPolygonFeatures]);
   const base = { onClose, closeLabel: 'Clear map query' };
 
   if (!clickedPoint && !polygonQuery && polygonFeatures.length === 0) {

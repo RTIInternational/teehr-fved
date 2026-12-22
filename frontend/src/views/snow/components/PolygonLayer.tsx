@@ -21,7 +21,7 @@ import { usePolygonLayers } from '@/shared/queries/gridded/tiles';
 import type { PolygonFeatureProps, PolygonFeatures } from '@/shared/types/gridded/tiles';
 import { BRAND_COLORS } from '@/theme';
 
-import { ActionTypes, useDashboard } from '../DashboardContext';
+import { useSnowStore } from '../store';
 import {
   POLYGON_FILL_LAYER_ID,
   POLYGON_OUTLINE_LAYER_ID,
@@ -96,8 +96,9 @@ const PolygonHoverContent = ({ features }: { features: PolygonFeatures }) => (
  */
 export const PolygonLayer = () => {
   const map = useMap();
-  const { state, dispatch } = useDashboard();
-  const { activePolygonLayer, selectedLocation } = state;
+  const activePolygonLayer = useSnowStore((state) => state.activePolygonLayer);
+  const selectedLocation = useSnowStore((state) => state.selectedLocation);
+  const setPolygonFeatures = useSnowStore((state) => state.setPolygonFeatures);
   const selectedId = selectedLocation?.primary_location_id ?? null;
 
   const polygonLayers = usePolygonLayers();
@@ -135,10 +136,7 @@ export const PolygonLayer = () => {
     const onClick = (event: MapLayerMouseEvent) => {
       const features = dedupePolygonFeatures(event.features);
       if (features.length === 0) return;
-      dispatch({
-        type: ActionTypes.SET_POLYGON_FEATURES,
-        payload: { features, lngLat: { lon: event.lngLat.lng, lat: event.lngLat.lat } },
-      });
+      setPolygonFeatures({ features, lngLat: { lon: event.lngLat.lng, lat: event.lngLat.lat } });
     };
 
     // The pmtiles Protocol fetches on its own, bypassing transformRequest, so the
@@ -205,7 +203,7 @@ export const PolygonLayer = () => {
       map.getCanvas().style.cursor = '';
       removeMapResources(map, POLYGON_LAYER_IDS, [POLYGON_SOURCE_ID]);
     };
-  }, [map, layerMeta, dispatch]);
+  }, [map, layerMeta, setPolygonFeatures]);
 
   // Highlight the polygon chosen in the attributes panel.
   useEffect(() => {
