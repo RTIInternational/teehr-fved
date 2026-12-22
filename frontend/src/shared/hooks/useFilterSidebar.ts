@@ -3,9 +3,10 @@ import { useMediaQuery } from '@mantine/hooks';
 import { useState } from 'react';
 
 /**
- * Open state for a `FilterSidebarLayout`. Below the `sm` breakpoint the sidebar
- * covers the content, so it starts closed there and `closeIfOverlay` hides it
- * once the user is done with it (e.g. after loading data).
+ * Open state for a `FilterSidebarLayout`. It starts closed so the content gets
+ * the full width; the user opens it from the rail. Below the `sm` breakpoint the
+ * sidebar covers the content, so `closeIfOverlay` hides it once the user is done
+ * with it (e.g. after loading data).
  */
 export const useFilterSidebar = () => {
   const theme = useMantineTheme();
@@ -13,7 +14,7 @@ export const useFilterSidebar = () => {
     useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, undefined, {
       getInitialValueInEffect: false,
     }) ?? false;
-  const [opened, setOpened] = useState(!overlay);
+  const [opened, setOpened] = useState(false);
 
   return {
     opened,
