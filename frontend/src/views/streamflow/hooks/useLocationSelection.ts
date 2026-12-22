@@ -1,22 +1,12 @@
-import { useCallback } from 'react';
-
-import type { MapLocation } from '@/shared/types/locations';
-
-import { useDashboard, ActionTypes } from '../DashboardContext';
+import { useStreamflowStore } from '../store';
 
 // Custom hook for location selection
 export const useLocationSelection = () => {
-  const { state, dispatch } = useDashboard();
-
-  const selectLocation = useCallback(
-    (location: MapLocation | null) => {
-      dispatch({ type: ActionTypes.SELECT_LOCATION, payload: location });
-    },
-    [dispatch]
-  );
+  const selectedLocation = useStreamflowStore((state) => state.selectedLocation);
+  const selectLocation = useStreamflowStore((state) => state.selectLocation);
 
   return {
-    selectedLocation: state.selectedLocation,
+    selectedLocation,
     selectLocation,
   };
 };

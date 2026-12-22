@@ -6,7 +6,7 @@ import {
   IconMapPin,
   IconTable,
 } from '@tabler/icons-react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { flyToInView, useMap } from '@/core/map';
 import LocationMetrics from '@/shared/components/LocationMetrics';
@@ -22,17 +22,17 @@ import { MapViewLayout } from '@/views/components/MapViewLayout';
 
 import { StreamflowMapLayers } from './components/StreamflowMapLayers';
 import TimeseriesControls from './components/TimeseriesControls';
-import { ActionTypes, useDashboard } from './DashboardContext';
-import { DashboardProvider } from './DashboardProvider';
 import { useFilters } from './hooks/useFilters';
 import { useInitialFilters } from './hooks/useInitialFilters';
 import { useLocationSelection } from './hooks/useLocationSelection';
+import { StreamflowStoreProvider } from './store';
 
 const TABLES = ['fcst_metrics_by_location', 'fcst_metrics_by_lead_time_bins'];
 
 const StreamflowContent = () => {
   const map = useMap();
-  const { state, dispatch } = useDashboard();
+  // A map error belongs to this visit to the view, so it isn't kept in the store.
+  const [error, setError] = useState<string | null>(null);
   const { selectLocation, selectedLocation } = useLocationSelection();
   const { mapFilters, updateMapFilters, timeseriesFilters, updateTimeseriesFilters } = useFilters();
 
@@ -55,11 +55,6 @@ const StreamflowContent = () => {
         : null;
   const dataExtent = useMemo(() => pointsExtent(locations.data), [locations.data]);
   const noLocations = locations.isSuccess && locations.data.features.length === 0;
-
-  const handleMapError = useCallback(
-    (message: string) => dispatch({ type: ActionTypes.SET_ERROR, payload: message }),
-    [dispatch]
-  );
 
   const handleSearchSelect = useCallback(
     (location: MapLocation) => {
@@ -100,13 +95,13 @@ const StreamflowContent = () => {
           metricName={mapFilters.metricName}
           selectedLocationId={selectedLocation?.primary_location_id ?? null}
           onSelect={selectLocation}
-          onError={handleMapError}
+          onError={setError}
         />
       }
       topLeft={<MapLegend metric={mapFilters.metricName} />}
       topRight={
         <>
-          {state.error && (
+          {error && (
             <Alert
               w="100%"
               color="red"
@@ -114,9 +109,9 @@ const StreamflowContent = () => {
               icon={<IconAlertTriangle size={18} />}
               withCloseButton
               closeButtonLabel="Dismiss error"
-              onClose={() => dispatch({ type: ActionTypes.CLEAR_ERROR })}
+              onClose={() => setError(null)}
             >
-              {state.error}
+              {error}
             </Alert>
           )}
           {locations.isError && (
@@ -164,7 +159,7 @@ const StreamflowContent = () => {
                     content: (
                       <TimeseriesComponent
                         key={selectedLocation.primary_location_id}
-                        state={state}
+                        state={{ selectedLocation, timeseriesFilters }}
                         Controls={TimeseriesControls}
                         autoRequestFilters={autoRequestFilters}
                         controlsProps={{
@@ -200,7 +195,7 @@ const StreamflowContent = () => {
 
 /** Streamflow forecast locations, time series and metrics on the shared map. */
 export const StreamflowView = () => (
-  <DashboardProvider>
+  <StreamflowStoreProvider>
     <StreamflowContent />
-  </DashboardProvider>
+  </StreamflowStoreProvider>
 );

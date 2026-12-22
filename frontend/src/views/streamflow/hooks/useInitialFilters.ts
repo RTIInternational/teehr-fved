@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { FORECAST_DASHBOARD_DEFAULTS, selectDefault } from '@/config/dashboardDefaults';
 import { useDistinctValues } from '@/shared/queries/distinctValues';
 
-import { ActionTypes, useDashboard } from '../DashboardContext';
+import { useStreamflowStore } from '../store';
 
 /**
  * Load filters from data warehouse API and apply defaults
@@ -11,7 +11,7 @@ import { ActionTypes, useDashboard } from '../DashboardContext';
  * @returns UseQueryResult objects for configurations and variables
  */
 export const useInitialFilters = (table: string) => {
-  const { dispatch } = useDashboard();
+  const initializeFilters = useStreamflowStore((state) => state.initializeFilters);
 
   const configurations = useDistinctValues(table, 'configuration_name');
   const variables = useDistinctValues(table, 'variable_name');
@@ -32,14 +32,8 @@ export const useInitialFilters = (table: string) => {
       return;
     }
 
-    dispatch({
-      type: ActionTypes.INITIALIZE_FILTERS,
-      payload: {
-        configuration: defaultConfiguration,
-        variable: defaultVariable,
-      },
-    });
-  }, [defaultConfiguration, defaultVariable, dispatch]);
+    initializeFilters({ configuration: defaultConfiguration, variable: defaultVariable });
+  }, [defaultConfiguration, defaultVariable, initializeFilters]);
 
   return {
     configurations,
