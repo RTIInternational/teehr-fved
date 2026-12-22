@@ -6,7 +6,7 @@ import {
   IconMapPin,
   IconTable,
 } from '@tabler/icons-react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { flyToInView, useMap } from '@/core/map';
 import type { MapLocation } from '@/shared/types/locations';
@@ -19,30 +19,20 @@ import { SourceIdBadges } from './components/SourceIdBadges';
 import { WaterSupplyForecastPanel } from './components/WaterSupplyForecastPanel';
 import { WaterSupplyMapLayers } from './components/WaterSupplyMapLayers';
 import { WaterSupplyMetricsPanel } from './components/WaterSupplyMetricsPanel';
-import { ActionTypes, useDashboard } from './DashboardContext';
-import { DashboardProvider } from './DashboardProvider';
 import { useWaterSupplyLocations } from './hooks/useWaterSupplyLocations';
+import { WaterSupplyStoreProvider, useWaterSupplyStore } from './store';
 
 const WaterSupplyContent = () => {
   const map = useMap();
-  const { state, dispatch } = useDashboard();
-  const { selectedLocation, error } = state;
+  const selectedLocation = useWaterSupplyStore((state) => state.selectedLocation);
+  const selectLocation = useWaterSupplyStore((state) => state.selectLocation);
+  // A map error belongs to this visit to the view, so it isn't kept in the store.
+  const [error, setError] = useState<string | null>(null);
   const sites = useWaterSupplyLocations();
 
   const loading = sites.isFetching ? 'Loading locations…' : null;
   const dataExtent = useMemo(() => pointsExtent(sites.data?.locations), [sites.data?.locations]);
   const noLocations = sites.isSuccess && sites.data.locations.features.length === 0;
-
-  const selectLocation = useCallback(
-    (location: MapLocation | null) =>
-      dispatch({ type: ActionTypes.SELECT_LOCATION, payload: location }),
-    [dispatch]
-  );
-
-  const handleMapError = useCallback(
-    (message: string) => dispatch({ type: ActionTypes.SET_ERROR, payload: message }),
-    [dispatch]
-  );
 
   const handleSearchSelect = useCallback(
     (location: MapLocation) => {
@@ -71,7 +61,7 @@ const WaterSupplyContent = () => {
           locations={sites.data?.locations}
           selectedLocationId={selectedLocation?.primary_location_id ?? null}
           onSelect={selectLocation}
-          onError={handleMapError}
+          onError={setError}
         />
       }
       topRight={
@@ -84,7 +74,7 @@ const WaterSupplyContent = () => {
               icon={<IconAlertTriangle size={18} />}
               withCloseButton
               closeButtonLabel="Dismiss error"
-              onClose={() => dispatch({ type: ActionTypes.CLEAR_ERROR })}
+              onClose={() => setError(null)}
             >
               {error}
             </Alert>
@@ -153,7 +143,7 @@ const WaterSupplyContent = () => {
 
 /** Water supply forecast sites on the shared map. */
 export const WaterSupplyView = () => (
-  <DashboardProvider>
+  <WaterSupplyStoreProvider>
     <WaterSupplyContent />
-  </DashboardProvider>
+  </WaterSupplyStoreProvider>
 );

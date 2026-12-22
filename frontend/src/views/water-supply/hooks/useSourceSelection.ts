@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 
-import { ActionTypes, useDashboard } from '../DashboardContext';
 import { WATER_SUPPLY_SOURCES, isSourceLocationId } from '../sources';
+import { useWaterSupplyStore } from '../store';
 
 /**
  * The selected location's sources and the user's source and window picks,
@@ -12,8 +12,10 @@ import { WATER_SUPPLY_SOURCES, isSourceLocationId } from '../sources';
  * @param sourceIds Forecast location IDs crosswalked to the site; they decide its sources.
  */
 export const useSourceSelection = (sourceIds: string[]) => {
-  const { state, dispatch } = useDashboard();
-  const { sourceKeys, window: requestedWindow } = state;
+  const sourceKeys = useWaterSupplyStore((state) => state.sourceKeys);
+  const requestedWindow = useWaterSupplyStore((state) => state.window);
+  const storeSourceKeys = useWaterSupplyStore((state) => state.setSourceKeys);
+  const setWindow = useWaterSupplyStore((state) => state.setWindow);
 
   const sources = WATER_SUPPLY_SOURCES.filter((source) =>
     sourceIds.some((id) => isSourceLocationId(source, id))
@@ -24,13 +26,9 @@ export const useSourceSelection = (sourceIds: string[]) => {
   const setSourceKeys = useCallback(
     (keys: string[]) => {
       // Keep at least one source.
-      if (keys.length > 0) dispatch({ type: ActionTypes.SET_SOURCES, payload: keys });
+      if (keys.length > 0) storeSourceKeys(keys);
     },
-    [dispatch]
-  );
-  const setWindow = useCallback(
-    (window: string) => dispatch({ type: ActionTypes.SET_WINDOW, payload: window }),
-    [dispatch]
+    [storeSourceKeys]
   );
 
   return { sources, selectedSources, setSourceKeys, requestedWindow, setWindow };
