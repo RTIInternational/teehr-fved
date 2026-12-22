@@ -27,6 +27,7 @@ import { ActionTypes, timeseriesDatasets, useDashboard } from '../DashboardConte
 import { useCurrentTimestep } from '../hooks/useCurrentTimestep';
 import { datasetLabel } from '../utils/datasetNames';
 import { displayMapping, displayUnits } from '../utils/displayUnits';
+import { waterYearExtent, waterYearOfDates } from '../utils/waterYears';
 import GriddedTimeseriesControls from './GriddedTimeseriesControls';
 import { GriddedTimeseriesRange } from './GriddedTimeseriesRange';
 
@@ -197,12 +198,16 @@ const GriddedTimeseriesPanel = () => {
     const times = plotted.flatMap((s) => s.times.map(parseUtcTime));
     const showMapDate = times.some((t) => t <= mapTime) && times.some((t) => t >= mapTime);
 
+    // A picked water year spans the axis whatever data it has, so years compare alike
+    const waterYear = waterYearOfDates(timeseriesFilters.start_date, timeseriesFilters.end_date);
+    const xRange = waterYear === null ? undefined : waterYearExtent(waterYear);
+
     void Plotly.react(
       plotRef.current,
       traces as Partial<Plotly.ScatterData>[],
       // Plotly 3 dropped string titles; they must be `{ text }`.
       plotLayout(scheme, {
-        xaxis: { title: { text: 'Time' }, type: 'date' },
+        xaxis: { title: { text: 'Time' }, type: 'date', ...(xRange && { range: xRange }) },
         // The map's date, so the plot and map visibly line up
         shapes: showMapDate
           ? [
