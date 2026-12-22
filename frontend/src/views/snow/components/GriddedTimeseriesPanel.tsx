@@ -192,15 +192,18 @@ const GriddedTimeseriesPanel = () => {
         '<extra></extra>',
     }));
 
-    // Only within the plotted data: Plotly would widen the axis to reach the line
-    // Compared as times: the series' and the map's timestamps may be formatted differently
-    const mapTime = mapTimestep ? parseUtcTime(mapTimestep) : NaN;
-    const times = plotted.flatMap((s) => s.times.map(parseUtcTime));
-    const showMapDate = times.some((t) => t <= mapTime) && times.some((t) => t >= mapTime);
-
     // A picked water year spans the axis whatever data it has, so years compare alike
     const waterYear = waterYearOfDates(timeseriesFilters.start_date, timeseriesFilters.end_date);
     const xRange = waterYear === null ? undefined : waterYearExtent(waterYear);
+
+    // Only within the axis: a fixed water year's, else the plotted data's, since Plotly
+    // would widen an autoranged axis to reach the line
+    // Compared as times: the series' and the map's timestamps may be formatted differently
+    const mapTime = mapTimestep ? parseUtcTime(mapTimestep) : NaN;
+    const times = xRange
+      ? xRange.map(parseUtcTime)
+      : plotted.flatMap((s) => s.times.map(parseUtcTime));
+    const showMapDate = times.some((t) => t <= mapTime) && times.some((t) => t >= mapTime);
 
     void Plotly.react(
       plotRef.current,
